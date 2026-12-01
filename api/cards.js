@@ -26,11 +26,11 @@ async function getAuth() {
 }
 
 // 시트 컬럼: A id | B colId | C title | D note | E dueDate | F labelId | G calEventId
-//           H tags(JSON) | I progress | J category | K priority
-const LAST_COL = 'K';
+//           H tags(JSON) | I progress | J category | K priority | L sortOrder
+const LAST_COL = 'L';
 const gridChecked = new Set();
 
-// 탭의 열 수가 11(K)보다 적으면 쓰기가 'exceeds grid limits'로 실패하므로 미리 늘려 둔다
+// 탭의 열 수가 12(L)보다 적으면 쓰기가 'exceeds grid limits'로 실패하므로 미리 늘려 둔다
 async function ensureGrid(sheets, sheetName) {
   if (gridChecked.has(sheetName)) return;
   const meta = await sheets.spreadsheets.get({
@@ -42,7 +42,7 @@ async function ensureGrid(sheets, sheetName) {
   const have = tab.properties.gridProperties?.columnCount || 0;
   const haveRows = tab.properties.gridProperties?.rowCount || 0;
   const requests = [];
-  if (have < 11) requests.push({ appendDimension: { sheetId: tab.properties.sheetId, dimension: 'COLUMNS', length: 11 - have } });
+  if (have < 12) requests.push({ appendDimension: { sheetId: tab.properties.sheetId, dimension: 'COLUMNS', length: 12 - have } });
   if (haveRows < 2000) requests.push({ appendDimension: { sheetId: tab.properties.sheetId, dimension: 'ROWS', length: 2000 - haveRows } });
   if (requests.length) {
     await sheets.spreadsheets.batchUpdate({ spreadsheetId: SHEET_ID, requestBody: { requests } });
@@ -50,7 +50,7 @@ async function ensureGrid(sheets, sheetName) {
   gridChecked.add(sheetName);
 }
 
-let headerChecked = false;
+const headerChecked = new Set();
 
 const STATUS_IDS = new Set(['todo', 'inprogress', 'done', 'check', 'carry', 'memo']);
 
@@ -110,13 +110,14 @@ function rowToCard(r) {
     progress: Number(r[8]) || 0,
     category: r[9] || '',
     priority: r[10] || 'normal',
+    sortOrder: r[11] !== undefined && String(r[11]).trim() !== '' && Number.isFinite(Number(r[11])) ? Number(r[11]) : null,
   };
 }
 
 function cardToRow(c, calEventId) {
   return [
     c.id, c.colId || '', c.title || '', c.note || '', c.dueDate || '', c.labelId || '',
-    calEventId || '', JSON.stringify(c.tags || []), c.progress ?? 0, c.category || '', c.priority || 'normal',
+    calEventId || '', JSON.stringify(c.tags || []), c.progress ?? 0, c.category || '', c.priority || 'normal', typeof c.sortOrder === 'number' && Number.isFinite(c.sortOrder) ? c.sortOrder : '',
   ];
 }
 
@@ -182,7 +183,7 @@ async function deleteEvent(calendar, calEventId) {
 
 export default async function handler(req, res) {
   res.setHeader('Access-Control-Allow-Origin', '*');
-  res.setHeader('Access-Control-Allow-Methods', 'GET,POST,PUT,DELETE,OPTIONS');
+  res.setHeader('Access-Control-Allow-Methods', 'GET,POST,PUT,PATCH,DELETE,OPTIONS');
   res.setHeader('Access-Control-Allow-Headers', 'Content-Type');
   if (req.method === 'OPTIONS') return res.status(200).end();
 
@@ -202,16 +203,16 @@ export default async function handler(req, res) {
   try {
     await ensureGrid(sheets, sheetName);
 
-    // 확장 컬럼 헤더(H1:K1)를 한 번만 보장
-    if (!headerChecked) {
-      headerChecked = true;
+    // 확장 컬럼 헤더(H1:L1)를 탭별로 보장
+    if (!headerChecked.has(sheetName)) {
       try {
         await sheets.spreadsheets.values.update({
           spreadsheetId: SHEET_ID,
-          range: `${sheetName}!H1:K1`,
+          range: `${sheetName}!H1:L1`,
           valueInputOption: 'RAW',
-          requestBody: { values: [['tags', 'progress', 'category', 'priority']] },
+          requestBody: { values: [['tags', 'progress', 'category', 'priority', 'sortOrder']] },
         });
+        headerChecked.add(sheetName);
       } catch (e) { console.error('Header update error:', e.message); }
     }
 
@@ -219,6 +220,18 @@ export default async function handler(req, res) {
     if (req.method === 'GET') {
       const rows = await readRows();
       return res.status(200).json(rows.filter(r => r[0]).map(rowToCard));
+    }
+
+    // Ordering writes only the new column: no content or calendar changes.
+    if (req.method === 'PATCH') {
+      const items=req.body?.items;
+      if (!Array.isArray(items) || !items.length || items.length>1999 || new Set(items.map(i=>i?.id)).size!==items.length || items.some(i=>!i || typeof i.id!=='string' || typeof i.sortOrder!=='number' || !Number.isFinite(i.sortOrder) || i.sortOrder<0 || i.sortOrder>1000000))
+        return res.status(400).json({error:'Invalid card order'});
+      const rows=await readRows();
+      const index=new Map(rows.map((row,n)=>[String(row[0]),n+2]));
+      if(items.some(i=>!index.has(i.id)))return res.status(409).json({error:'Card list changed. Reload before reordering.'});
+      await sheets.spreadsheets.values.batchUpdate({spreadsheetId:SHEET_ID,requestBody:{valueInputOption:'RAW',data:items.map(i=>({range:`${sheetName}!L${index.get(i.id)}`,values:[[i.sortOrder]]}))}});
+      return res.status(200).json({ok:true});
     }
 
     // POST: 카드 추가 (+ 캘린더 등록)
@@ -237,6 +250,7 @@ export default async function handler(req, res) {
       if (rowIdx === -1) return res.status(404).json({ error: 'Not found' });
       const rowNum = rowIdx + 2;
       const old = rowToCard(rows[rowIdx]);
+      if(c.sortOrder===undefined)c.sortOrder=old.sortOrder;
       let calEventId = old.calEventId;
 
       const newKey = calendarKey(c, sheetName);
@@ -280,3 +294,4 @@ export default async function handler(req, res) {
     return res.status(500).json({ error: e.message });
   }
 }
+
