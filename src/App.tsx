@@ -834,14 +834,15 @@ type Item = { card:Card; boardId:string };
 const itemKey = (i:Item) => `${i.boardId}:${i.card.id}`;
 const STATUS_RANK:Record<string,number> = { todo:0, inprogress:1, done:2 };
 
-function CardTile({it,selected,onSelect,onOpen,onProgressChange,onDelete,onReorder,onStage,canUp,canDown,moving=false,blog=false}:{
-  onReorder?:(it:Item,direction:number)=>void; onStage?:(it:Item,status:string)=>void; canUp?:boolean; canDown?:boolean; moving?:boolean; blog?:boolean;
+function CardTile({it,selected,onSelect,onOpen,onProgressChange,onDelete,onPlace,moving=false}:{
+  onPlace:(target:Item,after:boolean)=>void; moving?:boolean;
   it:Item; selected:boolean; onSelect:(k:string)=>void;
   onOpen:(i:Item)=>void; onProgressChange:(cardId:string,boardId:string,v:number)=>void;
   onDelete?:(i:Item)=>void;
 }) {
   const {card,boardId}=it;
   const k=itemKey(it);
+  const [dropSide,setDropSide]=useState<"before"|"after"|null>(null);
   const done=isDoneCard(card);
   const prog=card.progress??0;
   // 모바일: 카드를 왼쪽으로 밀어서 삭제
@@ -851,7 +852,7 @@ function CardTile({it,selected,onSelect,onOpen,onProgressChange,onDelete,onReord
   const swiped=useRef(false);
   const THRESH=0.38;
   const onTS=(e:React.TouchEvent)=>{
-    if((e.target as HTMLElement).closest("[data-prog],[data-card-controls]")) return; // 진행률 막대 조작과 충돌 방지
+    if((e.target as HTMLElement).closest("[data-prog]")) return; // 진행률 막대 조작과 충돌 방지
     const t=e.touches[0]; sw.current={x:t.clientX,y:t.clientY,mode:"",w:(e.currentTarget as HTMLElement).offsetWidth};
   };
   const onTM=(e:React.TouchEvent)=>{
@@ -872,8 +873,12 @@ function CardTile({it,selected,onSelect,onOpen,onProgressChange,onDelete,onReord
   };
   const swiping=dx!==0;
   return (
-    <div data-swipe-wrap="1" style={{position:"relative",borderRadius:8,
+    <div data-swipe-wrap="1" onDragOver={e=>{if(!gDrag.card||gDrag.cardId===card.id&&gDrag.boardId===boardId||statusOf(gDrag.card)!==statusOf(card)||moving)return;e.preventDefault();e.stopPropagation();e.dataTransfer.dropEffect="move";const rect=e.currentTarget.getBoundingClientRect();setDropSide(e.clientY<rect.top+rect.height/2?"before":"after");}}
+      onDragLeave={e=>{if(!e.currentTarget.contains(e.relatedTarget as Node))setDropSide(null);}}
+      onDrop={e=>{setDropSide(null);if(!gDrag.card||statusOf(gDrag.card)!==statusOf(card))return;e.preventDefault();e.stopPropagation();const rect=e.currentTarget.getBoundingClientRect();onPlace(it,e.clientY>=rect.top+rect.height/2);}}
+      style={{position:"relative",borderRadius:8,
       height:gone?0:undefined,opacity:gone?0:1,transition:gone?"opacity .16s":undefined}}>
+      {dropSide&&<div aria-hidden="true" style={{position:"absolute",left:0,right:0,height:3,background:"#6366f1",borderRadius:2,zIndex:2,pointerEvents:"none",...(dropSide==="before"?{top:-3}:{bottom:1})}}/>}
       {swiping&&(
         <div style={{position:"absolute",inset:"0 0 5px 0",borderRadius:8,background:"#dc2626",
           display:"flex",alignItems:"center",justifyContent:"flex-end",paddingRight:16,
@@ -884,7 +889,7 @@ function CardTile({it,selected,onSelect,onOpen,onProgressChange,onDelete,onReord
     <div data-key={k} data-card="1" tabIndex={-1}
       onTouchStart={onTS} onTouchMove={onTM} onTouchEnd={onTE} onTouchCancel={()=>{sw.current=null;setDx(0);}}
       className={`kcard${selected?" selected":""}`}
-      draggable
+      draggable={!moving}
       onDragStart={e=>{gDrag={cardId:card.id,boardId,card};e.dataTransfer.effectAllowed="move";e.dataTransfer.setData("text/plain",card.id);}}
       onDragEnd={()=>{gDrag={cardId:null,boardId:null,card:null};}}
       onClick={()=>{ if(swiped.current) return; onSelect(k);onOpen(it);}}
@@ -900,13 +905,6 @@ function CardTile({it,selected,onSelect,onOpen,onProgressChange,onDelete,onReord
           {prog>0&&<span style={{marginLeft:"auto",fontSize:10,color:"#71717a",fontWeight:700}}>{prog}%</span>}
         </div>
       )}
-      {onReorder&&<div data-card-controls="1" draggable={false} onClick={e=>e.stopPropagation()} onDragStart={e=>{e.stopPropagation();e.preventDefault();}} style={{display:"flex",alignItems:"center",gap:5,marginTop:9,paddingTop:7,borderTop:"1px solid #ececef"}}>
-        <button aria-label={`${card.title} 위로 이동`} title="처리 순서 위로" disabled={moving||!canUp} onClick={()=>onReorder(it,-1)} style={{minWidth:32,minHeight:30,border:"1px solid #dddfe5",borderRadius:6,background:"#fff",opacity:moving||!canUp?.4:1}}>↑</button>
-        <button aria-label={`${card.title} 아래로 이동`} title="처리 순서 아래로" disabled={moving||!canDown} onClick={()=>onReorder(it,1)} style={{minWidth:32,minHeight:30,border:"1px solid #dddfe5",borderRadius:6,background:"#fff",opacity:moving||!canDown?.4:1}}>↓</button>
-        <select aria-label={`${card.title} 진행 단계 이동`} disabled={moving} value={statusOf(card)} onChange={e=>onStage?.(it,e.target.value)} style={{marginLeft:"auto",maxWidth:"65%",fontSize:11,padding:5,minHeight:30,border:"1px solid #dddfe5",borderRadius:6,background:"#fff"}}>
-          <option value="todo">해야 할 일</option><option value="inprogress">진행 중</option>{!blog&&<option value="done">완료</option>}
-        </select>
-      </div>}
     </div>
     </div>
   );
@@ -1029,46 +1027,28 @@ function BlogScratchpad() {
 }
 
 function KanbanView({items,selectedKey,onSelect,onOpen,onProgressChange,onMove,onAdd,isMobile,onCardDelete,
-  quickStatus,quickLabel,onQuickAdd,onQuickClose,blog=false,onReorder,onStage,moving=false}:{
+  quickStatus,quickLabel,onQuickAdd,onQuickClose,blog=false,onPlace,moving=false}:{
   items:Item[]; selectedKey:string|null; onSelect:(k:string)=>void;
   onOpen:(i:Item)=>void; onProgressChange:(cardId:string,boardId:string,v:number)=>void;
   onMove:(status:string)=>void; onAdd:(status:string)=>void; isMobile:boolean; onCardDelete:(i:Item)=>void;
-  onReorder:(it:Item,direction:number)=>void; onStage:(it:Item,status:string)=>void; moving?:boolean;
+  onPlace:(target:Item,after:boolean)=>void; moving?:boolean;
   blog?:boolean; quickStatus:string|null; quickLabel:string; onQuickAdd:(status:string,text:string)=>void; onQuickClose:()=>void;
 }) {
   const [over,setOver]=useState<string|null>(null);
-  const [laneOrder,setLaneOrder]=useState<string[]>(()=>{try{const value=JSON.parse(localStorage.getItem("kanban.section-order.v1")||"null");return Array.isArray(value)&&value.length===3&&new Set(value).size===3&&value.every(id=>SECTIONS.some(s=>s.id===id))?value:["todo","inprogress","done"];}catch{return ["todo","inprogress","done"];}});
-  const [vertical,setVertical]=useState(()=>{try{return localStorage.getItem("kanban.vertical.v1")==="true";}catch{return false;}});
-  const [layoutError,setLayoutError]=useState("");
-  const moveLane=(id:string,delta:number)=>{
-    const visible=laneOrder.filter(id=>!blog||id!=="done"),i=visible.indexOf(id),neighbor=visible[i+delta];if(!neighbor)return;
-    const next=[...laneOrder],a=next.indexOf(id),b=next.indexOf(neighbor);[next[a],next[b]]=[next[b],next[a]];setLaneOrder(next);
-    try{localStorage.setItem("kanban.section-order.v1",JSON.stringify(next));setLayoutError("");}catch{setLayoutError("보드 배치를 저장하지 못했습니다.");}
-  };
-  const visibleLanes=laneOrder.filter(id=>!blog||id!=="done");
   return (
-    <>
-    <div style={{display:"flex",gap:8,alignItems:"center",flexWrap:"wrap",marginBottom:10,fontSize:11,color:"#71717a"}}>
-      <button className="btn-light" aria-pressed={vertical} onClick={()=>{const next=!vertical;setVertical(next);try{localStorage.setItem("kanban.vertical.v1",String(next));setLayoutError("");}catch{setLayoutError("보드 배치를 저장하지 못했습니다.");}}} style={{padding:"5px 10px",borderRadius:6}}>{vertical?"가로로 보기":"세로로 보기"}</button>
-      <span>카드 ↑↓ 처리 순서 · 단계 선택으로 보드 간 이동 · 보드 제목 옆 ↑↓ 배치 변경 (가로 보기에서는 좌우)</span>
-      <span role="status">{moving?"카드 순서·이동 저장 중…":""}</span>
-      {layoutError&&<span role="alert">{layoutError}</span>}
-    </div>
     <div style={{display:"grid",gap:12,alignItems:"start",
-      gridTemplateColumns:isMobile||vertical?"1fr":"repeat(3,minmax(0,1fr))"}}>
-      {visibleLanes.map((lane,laneIndex)=>{const sec=SECTIONS.find(s=>s.id===lane)!;
+      gridTemplateColumns:isMobile?"1fr":"repeat(3,minmax(0,1fr))"}}>
+      {SECTIONS.filter(sec=>!blog||sec.id!=="done").map(sec=>{
         const list=items.filter(i=>statusOf(i.card)===sec.id)
           .sort((a,b)=>compareCardOrder(a.card,b.card));
         return (
-          <div key={sec.id} role="region" aria-label={`${sec.sub} 보드`} data-status={sec.id} className={`sec-col${over===sec.id?" over":""}`}
+          <div key={sec.id} data-status={sec.id} className={`sec-col${over===sec.id?" over":""}`}
             onDragOver={e=>{e.preventDefault();setOver(sec.id);}}
             onDragLeave={e=>{if(!e.currentTarget.contains(e.relatedTarget as Node))setOver(null);}}
             onDrop={e=>{e.preventDefault();setOver(null);onMove(sec.id);}}>
             <div className={`sec-head ${sec.cls}`}>
               <span className="sec-title">{blog?sec.sub:sec.ko}</span>
               {!blog&&<span style={{fontSize:11,opacity:.7,fontWeight:500}}>{sec.sub}</span>}
-              <button aria-label={`${sec.sub} 보드 위로 이동`} disabled={laneIndex===0} onClick={()=>moveLane(sec.id,-1)} style={{minWidth:28,minHeight:28,opacity:laneIndex===0?.35:1}}>↑</button>
-              <button aria-label={`${sec.sub} 보드 아래로 이동`} disabled={laneIndex===visibleLanes.length-1} onClick={()=>moveLane(sec.id,1)} style={{minWidth:28,minHeight:28,opacity:laneIndex===visibleLanes.length-1?.35:1}}>↓</button>
               <span className="sec-count" style={{marginLeft:"auto"}}>{list.length}</span>
               <button onClick={()=>onAdd(sec.id)} title={`${sec.ko}에 카드 추가`}
                 style={{width:22,height:22,borderRadius:7,fontSize:16,lineHeight:1,color:"inherit",
@@ -1078,10 +1058,10 @@ function KanbanView({items,selectedKey,onSelect,onOpen,onProgressChange,onMove,o
               <QuickBar label={quickLabel} isMobile={isMobile}
                 onAdd={t=>onQuickAdd(sec.id,t)} onClose={onQuickClose}/>
             )}
-            {list.map((it,index)=>(
+            {list.map(it=>(
               <CardTile key={itemKey(it)} it={it} selected={selectedKey===itemKey(it)}
                 onSelect={onSelect} onOpen={onOpen} onProgressChange={onProgressChange}
-                onDelete={isMobile?onCardDelete:undefined} onReorder={onReorder} onStage={onStage} moving={moving} blog={blog} canUp={index>0} canDown={index<list.length-1}/>
+                onDelete={isMobile?onCardDelete:undefined} onPlace={(target,after)=>{setOver(null);onPlace(target,after);}} moving={moving}/>
             ))}
             {!list.length&&(
               <div style={{textAlign:"center",color:"#a1a1aa",fontSize:11.5,padding:"18px 0"}}>
@@ -1093,7 +1073,6 @@ function KanbanView({items,selectedKey,onSelect,onOpen,onProgressChange,onMove,o
       })}
       {blog&&<BlogScratchpad/>}
     </div>
-    </>
   );
 }
 
@@ -1610,12 +1589,18 @@ export default function App() {
     catch{showToast("단계 이동을 저장하지 못했습니다. 다시 시도해 주세요.");await loadAll();}
     finally{movingRef.current=false;setMovingCards(false);}
   };
-  const reorderCard=async(it:Item,direction:number)=>{
-    if(movingRef.current)return;
-    const visible=orderedItems.filter(i=>statusOf(i.card)===statusOf(it.card)),at=visible.findIndex(i=>itemKey(i)===itemKey(it)),other=visible[at+direction];if(!other)return;
-    const all=Object.entries(boardsRef.current).flatMap(([boardId,cards])=>cards.map(card=>({card,boardId}))).filter(i=>statusOf(i.card)===statusOf(it.card)).sort((a,b)=>compareCardOrder(a.card,b.card));
-    const a=all.findIndex(i=>itemKey(i)===itemKey(it)),b=all.findIndex(i=>itemKey(i)===itemKey(other));if(a<0||b<0)return;
-    [all[a],all[b]]=[all[b],all[a]];
+  const placeCard=async(target:Item,after:boolean)=>{
+    const {cardId,boardId,card}=gDrag;
+    gDrag={cardId:null,boardId:null,card:null};
+    if(movingRef.current||!card||!boardId||!cardId||statusOf(card)!==statusOf(target.card))return;
+    const all=Object.entries(boardsRef.current).flatMap(([boardId,cards])=>cards.map(card=>({card,boardId}))).filter(i=>statusOf(i.card)===statusOf(target.card)).sort((a,b)=>compareCardOrder(a.card,b.card));
+    const a=all.findIndex(i=>i.boardId===boardId&&i.card.id===cardId);
+    if(a<0||itemKey(all[a])===itemKey(target))return;
+    const original=all.map(itemKey).join('|');
+    const [source]=all.splice(a,1),b=all.findIndex(i=>itemKey(i)===itemKey(target));
+    if(b<0)return;
+    all.splice(b+(after?1:0),0,source);
+    if(all.map(itemKey).join('|')===original)return;
     const ranks=new Map(all.map((i,n)=>[itemKey(i),n]));
     movingRef.current=true;setMovingCards(true);
     setBoards(prev=>Object.fromEntries(Object.entries(prev).map(([bid,cards])=>[bid,cards.map(c=>ranks.has(bid+":"+c.id)?{...c,sortOrder:ranks.get(bid+":"+c.id)}:c)])));
@@ -1907,7 +1892,7 @@ export default function App() {
               ? <KanbanView blog={catFilter==="blog"} items={items} selectedKey={selectedKey} onSelect={setSelectedKey}
                   onOpen={it=>openCard(it.card,it.boardId)}
                   onProgressChange={handleProgressChange}
-                  onMove={handleMove} onReorder={reorderCard} onStage={changeStage} moving={movingCards} onAdd={s=>openQuick(s)} isMobile={isMobile}
+                  onMove={handleMove} onPlace={placeCard} moving={movingCards} onAdd={s=>openQuick(s)} isMobile={isMobile}
                   onCardDelete={it=>deleteCard(it.card.id,it.boardId)}
                   quickStatus={quickStatus}
                   quickLabel={`${CAT_FILTERS.find(f=>f.id===catFilter)?.ko==="전체"?"회사":CAT_FILTERS.find(f=>f.id===catFilter)?.ko}에 추가`}
