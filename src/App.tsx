@@ -274,7 +274,7 @@ type Card = {
   dueDate?:string; labelId?:string; calEventId?:string; tags?:string[];
   sortOrder?: number | null;
   progress?: number; // 0-100 manual override
-  category?: "company"|"biz"|"personal"|"obok"|"blog";
+  category?: "company"|"biz"|"personal"|"obok"|"blog"|"carrot";
   priority?: "urgent"|"important"|"normal";
 };
 
@@ -284,6 +284,7 @@ const CATEGORIES = [
   { id:"personal", ko:"개인", cls:"pill-me"  },
   { id:"obok", ko:"오복이", cls:"pill-me" },
   { id:"blog", ko:"0bokpapa", cls:"pill-me" },
+  { id:"carrot", ko:"당근", cls:"pill-me" },
 ] as const;
 const PRIORITIES = [
   { id:"urgent",    ko:"긴급", cls:"pu-urgent"    },
@@ -293,8 +294,8 @@ const PRIORITIES = [
 const PRIO_RANK:Record<string,number> = { urgent:0, important:1, normal:2 };
 
 function catOf(card:Card, boardId:string){ return card.category || (boardId==="personal"?"personal":"company"); }
-function personalCategory(category:Card["category"]){ return category==="personal"||category==="obok"||category==="blog"; }
-function categoryMatches(filter:CatFilter, category:Card["category"]){ return filter==="all"||filter===category||(filter==="personal"&&personalCategory(category)); }
+function personalCategory(category:Card["category"]){ return category==="personal"||category==="obok"||category==="blog"||category==="carrot"; }
+function categoryMatches(filter:CatFilter, category:Card["category"]){ return filter==="all"||filter===category||(filter==="personal"&&category!=="carrot"&&personalCategory(category)); }
 function localToday(){ const d=new Date(); return `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,"0")}-${String(d.getDate()).padStart(2,"0")}`; }
 // 상태: TO-DO / WIP / DONE (예전 개인 보드의 확인·챙길 것·메모는 TO-DO로 취급)
 function statusOf(card:Card):"todo"|"inprogress"|"done"{ return card.colId==="inprogress"||card.colId==="done"?card.colId:"todo"; }
@@ -916,11 +917,11 @@ function CardTile({it,selected,onSelect,onOpen,onProgressChange,onDelete,onPlace
 // 오늘·내일·모레, 시간(14:00), 구분 ((회사)·(Biz)·(개인))을 뽑아 제목에서 빼고 속성으로 넣는다.
 function parseQuick(raw:string,now=new Date()){
   let t=" "+raw.trim()+" ";
-  let dueDate="", category:""|"company"|"biz"|"personal"|"obok"|"blog"="";
-  const cm=t.match(/[(（\[]\s*(회사|biz|비즈|개인|오복이)\s*[)）\]]/i);
+  let dueDate="", category:""|"company"|"biz"|"personal"|"obok"|"blog"|"carrot"="";
+  const cm=t.match(/[(（\[]\s*(회사|biz|비즈|개인|오복이|당근)\s*[)）\]]/i);
   if(cm){
     const k=cm[1].toLowerCase();
-    category=k==="회사"?"company":k==="개인"?"personal":k==="오복이"?"obok":"biz";
+    category=k==="회사"?"company":k==="개인"?"personal":k==="오복이"?"obok":k==="당근"?"carrot":"biz";
     t=t.replace(cm[0]," ");
   }
   const ymd=(d:Date)=>`${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,"0")}-${String(d.getDate()).padStart(2,"0")}`;
@@ -1185,7 +1186,7 @@ function HelpOverlay({onClose}:{onClose:()=>void}) {
 // PlanningView — 월간 플래닝. 날짜를 누르면 별도 입력창이 열리고, 입력한 내용은 TO-DO로 추가
 // ─────────────────────────────────────────────────────────────────────────────
 function PlanningView({onAddTasks,isMobile}:{
-  onAddTasks:(lines:string[],date:string,category:"company"|"biz"|"personal"|"obok"|"blog")=>void; isMobile:boolean;
+  onAddTasks:(lines:string[],date:string,category:"company"|"biz"|"personal"|"obok"|"blog"|"carrot")=>void; isMobile:boolean;
 }) {
   const today = new Date();
   const [view,setView] = useState({y:today.getFullYear(),m:today.getMonth()});
@@ -1194,7 +1195,7 @@ function PlanningView({onAddTasks,isMobile}:{
   });
   const [editingDay,setEditingDay] = useState<string|null>(null);
   const [editVal,setEditVal] = useState("");
-  const [editCat,setEditCat] = useState<"company"|"biz"|"personal"|"obok"|"blog">("company");
+  const [editCat,setEditCat] = useState<"company"|"biz"|"personal"|"obok"|"blog"|"carrot">("company");
   const taRef = useRef<HTMLTextAreaElement>(null);
 
   const toKey=(y:number,m:number,d:number)=>`${y}-${String(m+1).padStart(2,"0")}-${String(d).padStart(2,"0")}`;
@@ -1323,10 +1324,10 @@ function PlanningView({onAddTasks,isMobile}:{
 // ─────────────────────────────────────────────────────────────────────────────
 // App
 // ─────────────────────────────────────────────────────────────────────────────
-type CatFilter = "all"|"company"|"biz"|"personal"|"obok"|"blog";
+type CatFilter = "all"|"company"|"biz"|"personal"|"obok"|"blog"|"carrot";
 type ViewId = "xmind"|"info"|"memo"|"mindmap"|"kanban"|"mandala"|"planning"|"nutrition"|"monitor";
 const CAT_FILTERS:{id:CatFilter;ko:string}[] = [
-  {id:"all",ko:"전체"},{id:"company",ko:"회사"},{id:"biz",ko:"biz"},{id:"personal",ko:"개인"},{id:"obok",ko:"오복이"},{id:"blog",ko:"0bokpapa"},
+  {id:"all",ko:"전체"},{id:"company",ko:"회사"},{id:"biz",ko:"biz"},{id:"personal",ko:"개인"},{id:"obok",ko:"오복이"},{id:"blog",ko:"0bokpapa"},{id:"carrot",ko:"당근"},
 ];
 const SIDEBAR_W = 214;
 
@@ -1340,7 +1341,7 @@ export default function App() {
   const [showPanel,setShowPanel] = useState(false);
   const [activeTagFilter,setActiveTagFilter] = useState<string|null>(null);
   const [view,setView] = useState<ViewId>(new URLSearchParams(window.location.search).get("view")==="xmind"?"xmind":new URLSearchParams(window.location.search).get("view")==="info"?"info":new URLSearchParams(window.location.search).get("view")==="memo"?"memo":new URLSearchParams(window.location.search).get("view")==="planning"?"planning":new URLSearchParams(window.location.search).get("view")==="mindmap"?"mindmap":new URLSearchParams(window.location.search).get("view")==="nutrition"?"nutrition":new URLSearchParams(window.location.search).get("view")==="monitor"?"monitor":"kanban");
-  const [catFilter,setCatFilter] = useState<CatFilter>(()=>new URLSearchParams(location.search).get("board")==="0bokpapa"?"blog":"all");
+  const [catFilter,setCatFilter] = useState<CatFilter>(()=>new URLSearchParams(location.search).get("board")==="carrot"?"carrot":new URLSearchParams(location.search).get("board")==="0bokpapa"?"blog":"all");
   const [selectedKey,setSelectedKey] = useState<string|null>(null);
   const [showHelp,setShowHelp] = useState(false);
   const [showCleanup,setShowCleanup] = useState(false);
@@ -1509,7 +1510,7 @@ export default function App() {
   };
 
   // 플래닝에서 입력한 줄 → TO-DO 카드
-  const addPlanTasks=(lines:string[],date:string,category:"company"|"biz"|"personal"|"obok"|"blog")=>{
+  const addPlanTasks=(lines:string[],date:string,category:"company"|"biz"|"personal"|"obok"|"blog"|"carrot")=>{
     const target=personalCategory(category)?"personal":"work";
     const cards:Card[]=lines.map(title=>({id:newCardId(),colId:"todo",title,dueDate:date,category,priority:"normal"}));
     setBoards(prev=>({...prev,[target]:[...prev[target],...cards]}));
@@ -1789,7 +1790,7 @@ export default function App() {
 
         {!isMobile&&(
           <div className="metal-side" style={{width:SIDEBAR_W,flexShrink:0,padding:"16px 12px",overflowY:"auto"}}>
-            <MiniCalendar cards={allCards} onDayClick={d=>openNew("todo",personalCategory(catFilter==="all"?undefined:catFilter)?"personal":"work",{dueDate:d,category:catFilter==="obok"||catFilter==="blog"||catFilter==="personal"?catFilter:"company",priority:"normal"})}/>
+            <MiniCalendar cards={allCards} onDayClick={d=>openNew("todo",personalCategory(catFilter==="all"?undefined:catFilter)?"personal":"work",{dueDate:d,category:catFilter==="obok"||catFilter==="blog"||catFilter==="carrot"||catFilter==="personal"?catFilter:"company",priority:"normal"})}/>
             <div style={{height:1,background:"#c4c7ce",margin:"16px 0"}}/>
             <div style={{fontSize:10,fontWeight:700,color:"#8a8d96",letterSpacing:"0.1em",textTransform:"uppercase",margin:"0 4px 8px"}}>보드</div>
 
@@ -1802,7 +1803,7 @@ export default function App() {
             {kanbanOpen&&<div id="kanban-category-nav" role="group" aria-label="칸반보드 분류">{CAT_FILTERS.map(f=>{
               const active=view==="kanban"&&catFilter===f.id;
               return (
-                <button key={f.id} style={{...navItem(active,true),...((f.id==="obok"||f.id==="blog")?{paddingLeft:50}:{})}} onClick={()=>goKanban(f.id)}>
+                <button key={f.id} style={{...navItem(active,true),...((f.id==="obok"||f.id==="blog"||f.id==="carrot")?{paddingLeft:50}:{})}} onClick={()=>goKanban(f.id)}>
                   {f.ko}
                   <span style={{marginLeft:"auto",fontSize:10,opacity:.7}}>{countOf(f.id)}</span>
                 </button>
@@ -1947,7 +1948,7 @@ export default function App() {
       )}
 
       {showHelp&&<HelpOverlay onClose={()=>setShowHelp(false)}/>}
-      {showCleanup&&<CleanupModal cards={(boards.personal||[]).filter(c=>c.category!=="obok"&&c.category!=="blog")} onClose={()=>setShowCleanup(false)} onDelete={cleanupDelete}/>}
+      {showCleanup&&<CleanupModal cards={(boards.personal||[]).filter(c=>c.category!=="obok"&&c.category!=="blog"&&c.category!=="carrot")} onClose={()=>setShowCleanup(false)} onDelete={cleanupDelete}/>}
 
       {showPanel&&(
         <SidePanel card={editCard} boardId={editBoardId}
