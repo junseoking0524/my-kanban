@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { rowToCard, buildKanbanBrief } from '../api/kanban-daily.js';
+import { rowToCard, buildKanbanBrief, nagLines } from '../api/kanban-daily.js';
 
 const R = (id, s, t, due = '', cat = 'company', pri = 'normal') => [id, s, t, '', due, '', '', '[]', '0', cat, pri];
 
@@ -28,4 +28,16 @@ test('마감 지난 카드, 진행 중, 할 일을 나눠서 보여준다', () =
 test('목록이 길면 자르고 남은 개수를 적는다', () => {
   const cards = Array.from({ length: 25 }, (_, i) => rowToCard(R(`t${i}`, 'todo', `할 일 ${i}`), 'work'));
   assert.match(buildKanbanBrief(cards, '2026-12-07').text, /…외 5개/);
+});
+
+test('미진행 건수와 오복이 경고 문구를 넣는다', () => {
+  const cards = [R('a', 'todo', '심의 받기', '2026-11-05'), R('b', 'todo', '계약서 검토'), R('c', 'inprogress', '진행 중')]
+    .map((r) => rowToCard(r, 'work'));
+  const t = buildKanbanBrief(cards, '2026-12-08').text;
+  assert.match(t, /미진행 2건/);
+  assert.match(t, /오복이/);
+  assert.match(t, /⚠️ .*1건/);
+  assert.deepEqual(nagLines(0, 0, '2026-12-08'), ['미진행 0건. 오복이가 자랑스러워한다 👏']);
+  const days = new Set(['2026-12-08', '2026-12-09', '2026-12-10'].map((d) => nagLines(3, 0, d)[0]));
+  assert.equal(days.size, 3);
 });

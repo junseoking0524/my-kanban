@@ -56,6 +56,30 @@ function section(title, cards, limit, today, opts) {
   return ['', `${title} ${cards.length}개`, ...shown];
 }
 
+// 미진행(아직 시작 안 한 할 일 + 마감 지난 카드) 경고 문구. 날짜마다 돌아가며 바뀐다.
+const NAG = [
+  (n) => `미진행 ${n}건이 있다. 꼭 확인해라. 오복이가 보고 있다 👀`,
+  (n) => `미진행 ${n}건. 오늘 안 하면 오복이가 다 기억한다.`,
+  (n) => `미진행 ${n}건. 오복이 아빠, 핑계는 안 통한다.`,
+  (n) => `미진행 ${n}건 쌓여 있다. 오복이가 지켜보는 중이다. 하나라도 끝내라.`,
+  (n) => `미진행 ${n}건. 오복이 앞에서 부끄럽지 않게 오늘 처리해라.`,
+  (n) => `미진행 ${n}건. 오복이가 "아빠 이거 언제 해?"라고 묻고 있다.`,
+  (n) => `미진행 ${n}건. 미루면 내일의 오복이 아빠가 운다.`,
+];
+const NAG_OVERDUE = [
+  (m) => `⚠️ 마감 지난 것만 ${m}건이다. 오복이가 실망하기 전에 오늘 끝내라.`,
+  (m) => `⚠️ 마감 넘긴 ${m}건. 오복이가 이미 눈치챘다.`,
+  (m) => `⚠️ 마감 지난 ${m}건. 오늘도 미루면 오복이한테 다 이른다.`,
+];
+export function nagLines(notStarted, overdue, today) {
+  const day = Math.floor(new Date(today + 'T00:00:00Z').getTime() / 86400e3);
+  const n = notStarted + overdue;
+  if (!n) return ['미진행 0건. 오복이가 자랑스러워한다 👏'];
+  const out = [NAG[day % NAG.length](n)];
+  if (overdue) out.push(NAG_OVERDUE[day % NAG_OVERDUE.length](overdue));
+  return out;
+}
+
 export function buildKanbanBrief(cards, today = kstDate(0)) {
   const open = cards.filter((c) => c.status === 'todo' || c.status === 'inprogress');
   const due = open.filter((c) => c.due && c.due <= today).sort(sortCards);
@@ -67,6 +91,8 @@ export function buildKanbanBrief(cards, today = kstDate(0)) {
     `[칸반 아침 브리핑] ${md(today)} (${dow(today)})`,
     `진행 중 ${open.filter((c) => c.status === 'inprogress').length} · 할 일 ${open.filter((c) => c.status === 'todo').length}` +
       (due.length ? ` · 오늘/지난 마감 ${due.length}` : '') + (soon ? ` · 3일 내 마감 ${soon}` : ''),
+    '',
+    ...nagLines(todo.length, due.filter((c) => c.due < today).length, today),
     ...section('⏰ 오늘·지난 마감', due, LIMIT.overdue, today, { showProgress: true }),
     ...section('🔥 진행 중', inprogress, LIMIT.inprogress, today, { showProgress: true }),
     ...section('📋 할 일', todo, LIMIT.todo, today),
