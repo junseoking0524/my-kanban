@@ -1,3 +1,4 @@
+import {parseDueDateInput} from "./date-input";
 import ImportantInfo from "./ImportantInfo";
 import { TEMPLATE as BLOG_TEMPLATE } from "../lib/content-planning.js";
 import MemoView from "./MemoView";
@@ -468,25 +469,9 @@ function dueDateToDisplay(stored:string):string {
   if(!stored) return "";
   const datePart=stored.slice(0,10);
   const timePart=stored.length>10?stored.slice(11,16):"";
-  const [,mo,d]=datePart.split("-");
-  return timePart?`${mo}/${d} ${timePart}`:`${mo}/${d}`;
-}
-// Parse user input "MM/DD" or "MM/DD HH:mm" → "YYYY-MM-DD" or "YYYY-MM-DDTHH:mm"
-function displayToDueDate(raw:string):string {
-  const s=raw.trim();
-  if(!s) return "";
-  // Match MM/DD or MM/DD HH:mm
-  const m=s.match(/^(\d{1,2})\/(\d{1,2})(?:\s+(\d{1,2}):(\d{2}))?$/);
-  if(!m) return s; // return as-is if unrecognized
-  const year=new Date().getFullYear();
-  const mo=String(m[1]).padStart(2,"0");
-  const day=String(m[2]).padStart(2,"0");
-  if(m[3]&&m[4]){
-    const hh=String(m[3]).padStart(2,"0");
-    const mm=String(m[4]).padStart(2,"0");
-    return `${year}-${mo}-${day}T${hh}:${mm}`;
-  }
-  return `${year}-${mo}-${day}`;
+  const [year,mo,d]=datePart.split("-");
+  const prefix=year!==String(new Date().getFullYear())?`${year}/`:"";
+  return timePart?`${prefix}${mo}/${d} ${timePart}`:`${prefix}${mo}/${d}`;
 }
 
 function PanelField({label,children,hint}:{label:string;children:React.ReactNode;hint?:string}) {
@@ -557,6 +542,7 @@ function SidePanel({card,boardId,onClose,onSave,onDelete,allTags}:{
   const [form,setForm] = useState<Card>(()=>init(card));
   const [tagInput,setTagInput] = useState("");
   const [dueDateDisplay,setDueDateDisplay] = useState(()=>dueDateToDisplay(card?.dueDate||""));
+  const [dueDateError,setDueDateError]=useState("");
   const titleRef = useRef<HTMLTextAreaElement>(null);
 
   useEffect(()=>{
@@ -564,6 +550,7 @@ function SidePanel({card,boardId,onClose,onSave,onDelete,allTags}:{
     setForm(c);
     setTagInput("");
     setDueDateDisplay(dueDateToDisplay(c.dueDate||""));
+    setDueDateError("");
     const focusTimer=setTimeout(()=>{
       const title=titleRef.current;
       if(!title) return;
@@ -590,15 +577,21 @@ function SidePanel({card,boardId,onClose,onSave,onDelete,allTags}:{
     return true;
   };
   const removeTag=(t:string)=>setForm(f=>({...f,tags:(f.tags||[]).filter(x=>x!==t)}));
-  const commitDue=()=>setForm(f=>({...f,dueDate:displayToDueDate(dueDateDisplay)}));
+  const commitDue=()=>{
+    const dueDate=parseDueDateInput(dueDateDisplay);
+    if(dueDate===null){setDueDateError("날짜를 확인해 주세요. 예: 1208, 261208, 12/8 +5");return;}
+    setDueDateError("");setDueDateDisplay(dueDateToDisplay(dueDate));setForm(f=>({...f,dueDate}));
+  };
 
   const doSave=(keepOpen=false)=>{
     const title=form.title.trim();
     if(!title){titleRef.current?.focus();return;}
+    const dueDate=parseDueDateInput(dueDateDisplay);
+    if(dueDate===null){setDueDateError("날짜를 확인해 주세요. 예: 1208, 261208, 12/8 +5");return;}
     // 태그 입력창에 남은 글자도 함께 저장
     const pending=tagInput.trim().replace(/[,#]/g,"");
     const tags=pending&&!(form.tags||[]).includes(pending)?[...(form.tags||[]),pending]:form.tags;
-    onSave({...form,title,tags,dueDate:displayToDueDate(dueDateDisplay)},keepOpen&&!form.id);
+    onSave({...form,title,tags,dueDate},keepOpen&&!form.id);
   };
 
   // 바깥을 눌러 닫을 때도 입력한 내용은 저장 (제목이 비어 있으면 그냥 닫기)
@@ -655,13 +648,14 @@ function SidePanel({card,boardId,onClose,onSave,onDelete,allTags}:{
               value={form.priority} onChange={v=>v&&setForm(f=>({...f,priority:v}))}/>
           </PanelField>
 
-          <PanelField label="마감일" hint="MM/DD 또는 MM/DD HH:mm">
-            <input data-f="1" value={dueDateDisplay}
-              onChange={e=>setDueDateDisplay(e.target.value)}
+          <PanelField label="마감일" hint="1208 · 261208 · 12/8 +5 · 시간 HH:mm">
+            <input data-f="1" aria-label="마감일" aria-invalid={!!dueDateError} aria-describedby={dueDateError?"due-date-error":undefined} value={dueDateDisplay}
+              onChange={e=>{setDueDateDisplay(e.target.value);setDueDateError("");}}
               onBlur={commitDue}
               onKeyDown={e=>{if(e.key==="Enter"&&!e.ctrlKey&&!e.metaKey)commitDue();}}
-              placeholder="06/17 또는 06/17 14:00"
+              placeholder="1208 또는 12/8 +5"
               className="panel-field-input" style={{...inputStyle,fontSize:12}}/>
+            {dueDateError&&<div id="due-date-error" role="alert" style={{fontSize:11,color:"#b91c1c",marginTop:5}}>{dueDateError}</div>}
           </PanelField>
 
           <PanelField label="메모" hint="Tab으로 다음 항목">
@@ -926,9 +920,10 @@ function parseQuick(raw:string,now=new Date()){
   }
   const ymd=(d:Date)=>`${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,"0")}-${String(d.getDate()).padStart(2,"0")}`;
   const DAYS="일월화수목금토";
-  const dm=t.match(/\s(\d{1,2})\/(\d{1,2})(?:\s*[(（][월화수목금토일][)）])?(?=\s)/);
-  if(dm){
-    dueDate=displayToDueDate(`${dm[1]}/${dm[2]}`);
+  const dm=t.match(/\s((?:\d{4}[-/]\d{1,2}[-/]\d{1,2}|\d{1,2}\/\d{1,2}|\d{8}|\d{6}|\d{4})(?:\s*[+-]\s*\d{1,5})?)(?:\s*[(（][월화수목금토일][)）])?(?=\s)/);
+  const parsed=dm?parseDueDateInput(dm[1],now):null;
+  if(dm&&parsed){
+    dueDate=parsed;
     t=t.replace(dm[0]," ");
   } else {
     const wm=t.match(/\s(오늘|내일|모레|([월화수목금토일])(?:요일)?)(?=\s)/);
@@ -969,7 +964,7 @@ function QuickBar({label,onAdd,onClose,isMobile}:{label:string;onAdd:(text:strin
         style={{width:"100%",border:"1px dashed #8d929b",borderRadius:8,padding:"7px 10px",background:"#fff",
           fontSize:isMobile?16:13,color:"#18181b",outline:"none",fontFamily:"inherit"}}/>
       <div style={{fontSize:10,color:"#a1a1aa",margin:"3px 2px 0"}}>
-        Enter 계속 추가 · Esc 닫기 · <span style={{color:"#71717a"}}>10/28 · 수요일 · 내일</span> 날짜 · <span style={{color:"#71717a"}}>(회사)(Biz)(개인)</span> 구분
+        Enter 계속 추가 · Esc 닫기 · <span style={{color:"#71717a"}}>1208 · 12/8 +5 · 내일</span> 날짜 · <span style={{color:"#71717a"}}>(회사)(Biz)(개인)</span> 구분
       </div>
     </div>
   );
@@ -1139,7 +1134,7 @@ const SHORTCUTS:[string[],string][] = [
 ];
 const MOBILE_GUIDE:[string,string][] = [
   ["+ 버튼","빠른 추가 — 입력 후 Enter(완료 키)를 계속 누르면 연속 입력"],
-  ["날짜·요일","10/28 · 수요일 · 내일 처럼 쓰면 마감일이 자동 입력돼요"],
+  ["날짜·요일","1208 · 261208 · 12/8 +5 · 12/10-2 · 내일 → 마감일 자동 입력"],
   ["구분","(회사) (Biz) (개인) (오복이) 를 붙이면 그 탭에 저장돼요"],
   ["좌우로 밀기","빈 곳을 좌우로 밀면 칸반 ↔ 만다라트 ↔ 플래닝 ↔ 식단·운동"],
   ["카드 ← 밀기","카드를 왼쪽으로 끝까지 밀면 삭제 (아래 '되돌리기'로 복구)"],
