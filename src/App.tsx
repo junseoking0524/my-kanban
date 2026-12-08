@@ -1041,9 +1041,9 @@ function KanbanView({items,selectedKey,onSelect,onOpen,onProgressChange,onMove,o
       onDrop={e=>{e.preventDefault();setOver(null);onLane(sec.id);onMove(sec.id);}}>
       <div data-lane-heading={sec.id} className={`sec-head ${sec.cls}`} onClick={()=>{onLane(sec.id);onSelect("");}}
         style={parking?{padding:"5px 12px",background:"#f6dddd",color:"#9f4b4b",gap:6}:undefined}>
-        <span className="sec-title" style={parking?{fontSize:11}:undefined}>{parking?"보류":blog?sec.sub:sec.ko}</span>
+        <span className="sec-title">{parking?"ON HOLD":blog?sec.sub:sec.ko}</span>
         {!blog&&!parking&&<span style={{fontSize:11,opacity:.7,fontWeight:500}}>{sec.sub}</span>}
-        {parking&&<span style={{fontSize:10,opacity:.8}}>잠시 파킹</span>}
+        {parking&&<span style={{fontSize:11,opacity:.7,fontWeight:500}}>보류</span>}
         <span className="sec-count" style={{marginLeft:"auto"}}>{list.length}</span>
         <button onClick={e=>{e.stopPropagation();onLane(sec.id);onAdd(sec.id);}} title={`${sec.ko}에 카드 추가`}
           style={{width:parking?18:22,height:parking?18:22,borderRadius:6,fontSize:15,lineHeight:1,color:"inherit",border:"1px solid currentColor",opacity:.75,display:"flex",alignItems:"center",justifyContent:"center"}}>+</button>
@@ -1056,7 +1056,7 @@ function KanbanView({items,selectedKey,onSelect,onOpen,onProgressChange,onMove,o
       </div>
     </div>;
   };
-  const parking=()=>renderLane({id:"hold",cls:"hold",ko:"보류",sub:"보류"},true);
+  const parking=()=>renderLane({id:"hold",cls:"hold",ko:"ON HOLD",sub:"보류"},true);
   return <>
     {!isMobile&&<div style={{fontSize:10,color:"#8a8d96",marginBottom:9}}>← → 칸 이동 · ↑ ↓ 카드 선택 · Shift+← → 카드 단계 이동 · Shift+H 보류 / TO-DO 복귀</div>}
     <div style={{display:"grid",gap:12,alignItems:"start",gridTemplateColumns:isMobile?"1fr":"repeat(3,minmax(0,1fr))"}}>
