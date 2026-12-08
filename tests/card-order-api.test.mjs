@@ -23,6 +23,7 @@ test('order updates touch only L, survive card edits, validate input and skip ca
   const cards=(await call('GET')).body;assert.equal(cards[1].sortOrder,0);assert.equal(cards[0].sortOrder,1);
   const {sortOrder,...legacy}=cards[0];await call('PUT',legacy);assert.equal(rows[0][11],1);
   await call('PUT',{...legacy,colId:'inprogress',sortOrder:null});assert.equal(rows[0][11],'');
+  await call('PUT',{...legacy,colId:'hold'});assert.equal((await call('GET')).body[0].colId,'hold');
   const before=JSON.stringify(rows);assert.equal((await call('PATCH',{items:[{id:'a',sortOrder:NaN}]})).statusCode,400);assert.equal((await call('PATCH',{items:[{id:'missing',sortOrder:0}]})).statusCode,409);assert.equal((await call('PATCH',{items:[{id:'a',sortOrder:0},{id:'a',sortOrder:1}]})).statusCode,400);assert.equal(JSON.stringify(rows),before);
   await call('GET',undefined,'personal');assert.deepEqual(headers.sort(),['personal!H1:L1','work!H1:L1']);assert(expansions.flat().some(r=>r.appendDimension?.length===1));assert.equal(calendarCalls,0);
  }finally{google.sheets=sheetsOriginal;google.calendar=calendarOriginal;}

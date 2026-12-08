@@ -299,7 +299,7 @@ function personalCategory(category:Card["category"]){ return category==="persona
 function categoryMatches(filter:CatFilter, category:Card["category"]){ return filter==="all"||filter===category||(filter==="personal"&&category!=="carrot"&&personalCategory(category)); }
 function localToday(){ const d=new Date(); return `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,"0")}-${String(d.getDate()).padStart(2,"0")}`; }
 // 상태: TO-DO / WIP / DONE (예전 개인 보드의 확인·챙길 것·메모는 TO-DO로 취급)
-function statusOf(card:Card):"todo"|"inprogress"|"done"{ return card.colId==="inprogress"||card.colId==="done"?card.colId:"todo"; }
+function statusOf(card:Card):"todo"|"inprogress"|"done"|"hold"{ return card.colId==="hold"||card.colId==="inprogress"||card.colId==="done"?card.colId:"todo"; }
 function isDoneCard(card:Card){ return statusOf(card)==="done"; }
 // 긴급도 칩: 날짜가 있으면 날짜, 없으면 긴급/중요/기본
 function urgencyChip(card:Card){
@@ -828,7 +828,7 @@ function MandalaView() {
 // ─────────────────────────────────────────────────────────────────────────────
 type Item = { card:Card; boardId:string };
 const itemKey = (i:Item) => `${i.boardId}:${i.card.id}`;
-const STATUS_RANK:Record<string,number> = { todo:0, inprogress:1, done:2 };
+const STATUS_RANK:Record<string,number> = { todo:0, inprogress:1, done:2, hold:3 };
 
 function CardTile({it,selected,onSelect,onOpen,onProgressChange,onDelete,onPlace,moving=false}:{
   onPlace:(target:Item,after:boolean)=>void; moving?:boolean;
@@ -1024,53 +1024,46 @@ function BlogScratchpad() {
 }
 
 function KanbanView({items,selectedKey,onSelect,onOpen,onProgressChange,onMove,onAdd,isMobile,onCardDelete,
-  quickStatus,quickLabel,onQuickAdd,onQuickClose,blog=false,onPlace,moving=false}:{
+  quickStatus,quickLabel,onQuickAdd,onQuickClose,blog=false,onPlace,moving=false,activeLane,onLane}:{
   items:Item[]; selectedKey:string|null; onSelect:(k:string)=>void;
   onOpen:(i:Item)=>void; onProgressChange:(cardId:string,boardId:string,v:number)=>void;
   onMove:(status:string)=>void; onAdd:(status:string)=>void; isMobile:boolean; onCardDelete:(i:Item)=>void;
-  onPlace:(target:Item,after:boolean)=>void; moving?:boolean;
+  onPlace:(target:Item,after:boolean)=>void; moving?:boolean; activeLane:string; onLane:(status:string)=>void;
   blog?:boolean; quickStatus:string|null; quickLabel:string; onQuickAdd:(status:string,text:string)=>void; onQuickClose:()=>void;
 }) {
   const [over,setOver]=useState<string|null>(null);
-  return (
-    <div style={{display:"grid",gap:12,alignItems:"start",
-      gridTemplateColumns:isMobile?"1fr":"repeat(3,minmax(0,1fr))"}}>
-      {SECTIONS.filter(sec=>!blog||sec.id!=="done").map(sec=>{
-        const list=items.filter(i=>statusOf(i.card)===sec.id)
-          .sort((a,b)=>compareCardOrder(a.card,b.card));
-        return (
-          <div key={sec.id} data-status={sec.id} className={`sec-col${over===sec.id?" over":""}`}
-            onDragOver={e=>{e.preventDefault();setOver(sec.id);}}
-            onDragLeave={e=>{if(!e.currentTarget.contains(e.relatedTarget as Node))setOver(null);}}
-            onDrop={e=>{e.preventDefault();setOver(null);onMove(sec.id);}}>
-            <div className={`sec-head ${sec.cls}`}>
-              <span className="sec-title">{blog?sec.sub:sec.ko}</span>
-              {!blog&&<span style={{fontSize:11,opacity:.7,fontWeight:500}}>{sec.sub}</span>}
-              <span className="sec-count" style={{marginLeft:"auto"}}>{list.length}</span>
-              <button onClick={()=>onAdd(sec.id)} title={`${sec.ko}에 카드 추가`}
-                style={{width:22,height:22,borderRadius:7,fontSize:16,lineHeight:1,color:"inherit",
-                  border:"1px solid currentColor",opacity:.75,display:"flex",alignItems:"center",justifyContent:"center"}}>+</button>
-            </div>
-            {quickStatus===sec.id&&(
-              <QuickBar label={quickLabel} isMobile={isMobile}
-                onAdd={t=>onQuickAdd(sec.id,t)} onClose={onQuickClose}/>
-            )}
-            {list.map(it=>(
-              <CardTile key={itemKey(it)} it={it} selected={selectedKey===itemKey(it)}
-                onSelect={onSelect} onOpen={onOpen} onProgressChange={onProgressChange}
-                onDelete={isMobile?onCardDelete:undefined} onPlace={(target,after)=>{setOver(null);onPlace(target,after);}} moving={moving}/>
-            ))}
-            {!list.length&&(
-              <div style={{textAlign:"center",color:"#a1a1aa",fontSize:11.5,padding:"18px 0"}}>
-                {over===sec.id?"여기에 놓기":"비어 있음"}
-              </div>
-            )}
-          </div>
-        );
-      })}
-      {blog&&<BlogScratchpad/>}
+  const renderLane=(sec:{id:string;cls:string;ko:string;sub:string},parking=false)=>{
+    const list=items.filter(i=>statusOf(i.card)===sec.id).sort((a,b)=>compareCardOrder(a.card,b.card));
+    return <div key={sec.id} data-status={sec.id} className={`sec-col${over===sec.id?" over":""}`}
+      aria-label={`${sec.sub} 보드`} style={{...(parking?{background:"#fff7f7",borderColor:"#edcccc",minHeight:90}:{}),outline:activeLane===sec.id&&!selectedKey?"2px solid #a1a1aa":undefined,outlineOffset:2}}
+      onDragOver={e=>{e.preventDefault();setOver(sec.id);}}
+      onDragLeave={e=>{if(!e.currentTarget.contains(e.relatedTarget as Node))setOver(null);}}
+      onDrop={e=>{e.preventDefault();setOver(null);onLane(sec.id);onMove(sec.id);}}>
+      <div data-lane-heading={sec.id} className={`sec-head ${sec.cls}`} onClick={()=>{onLane(sec.id);onSelect("");}}
+        style={parking?{padding:"5px 12px",background:"#f6dddd",color:"#9f4b4b",gap:6}:undefined}>
+        <span className="sec-title" style={parking?{fontSize:11}:undefined}>{parking?"보류":blog?sec.sub:sec.ko}</span>
+        {!blog&&!parking&&<span style={{fontSize:11,opacity:.7,fontWeight:500}}>{sec.sub}</span>}
+        {parking&&<span style={{fontSize:10,opacity:.8}}>잠시 파킹</span>}
+        <span className="sec-count" style={{marginLeft:"auto"}}>{list.length}</span>
+        <button onClick={e=>{e.stopPropagation();onLane(sec.id);onAdd(sec.id);}} title={`${sec.ko}에 카드 추가`}
+          style={{width:parking?18:22,height:parking?18:22,borderRadius:6,fontSize:15,lineHeight:1,color:"inherit",border:"1px solid currentColor",opacity:.75,display:"flex",alignItems:"center",justifyContent:"center"}}>+</button>
+      </div>
+      {quickStatus===sec.id&&<QuickBar label={quickLabel} isMobile={isMobile} onAdd={t=>onQuickAdd(sec.id,t)} onClose={onQuickClose}/>}
+      <div style={parking?{maxHeight:"calc(50dvh - 48px)",overflowY:"auto",padding:3,margin:-3}:undefined}>
+        {list.map(it=><CardTile key={itemKey(it)} it={it} selected={selectedKey===itemKey(it)} onSelect={k=>{onLane(sec.id);onSelect(k);}}
+          onOpen={onOpen} onProgressChange={onProgressChange} onDelete={isMobile?onCardDelete:undefined} onPlace={(target,after)=>{setOver(null);onPlace(target,after);}} moving={moving}/>)}
+        {!list.length&&<div style={{textAlign:"center",color:parking?"#b77979":"#a1a1aa",fontSize:11,padding:parking?"16px 0":"18px 0"}}>{over===sec.id?"여기에 놓기":parking?"카드를 끌어다 잠시 보류":"비어 있음"}</div>}
+      </div>
+    </div>;
+  };
+  const parking=()=>renderLane({id:"hold",cls:"hold",ko:"보류",sub:"보류"},true);
+  return <>
+    {!isMobile&&<div style={{fontSize:10,color:"#8a8d96",marginBottom:9}}>← → 칸 이동 · ↑ ↓ 카드 선택 · Shift+← → 카드 단계 이동 · Shift+H 보류 / TO-DO 복귀</div>}
+    <div style={{display:"grid",gap:12,alignItems:"start",gridTemplateColumns:isMobile?"1fr":"repeat(3,minmax(0,1fr))"}}>
+      {SECTIONS.filter(sec=>!blog||sec.id!=="done").map(sec=>sec.id==="done"?<div key="done-stack" style={{display:"grid",gap:12,minWidth:0}}>{renderLane(sec)}{parking()}</div>:renderLane(sec))}
+      {blog&&<div style={{display:"grid",gap:12,minWidth:0}}><BlogScratchpad/>{parking()}</div>}
     </div>
-  );
+  </>;
 }
 
 // ─────────────────────────────────────────────────────────────────────────────
@@ -1125,7 +1118,10 @@ const SHORTCUTS:[string[],string][] = [
   [["Enter"],"다음 항목으로 · 제목에서는 등록하고 다음 카드 계속 입력"],
   [["Ctrl","Enter"],"패널 어디서든 저장"],
   [["Esc"],"패널·창 닫고 원래 화면으로"],
-  [["↑","↓"],"카드 선택 (j / k 도 가능)"],
+  [["↑","↓"],"같은 칸에서 카드 선택 (j / k 도 가능)"],
+  [["←","→"],"TO-DO / WIP / DONE 사이 선택 이동"],
+  [["Shift","← / →"],"선택한 카드를 이전 / 다음 단계로 이동"],
+  [["Shift","H"],"선택한 카드 보류 / TO-DO로 복귀"],
   [["Enter"],"선택한 카드 편집"],
   [["Delete"],"선택한 카드 삭제"],
   [["Ctrl","Z"],"방금 삭제한 카드 되돌리기"],
@@ -1574,10 +1570,11 @@ export default function App() {
   },[]);
 
   // 섹션 사이로 카드 이동 (TO-DO ↔ WIP ↔ DONE)
+  const [activeLane,setActiveLane]=useState("todo");
   const [movingCards,setMovingCards]=useState(false);
   const movingRef=useRef(false);
   const changeStage=async(it:Item,status:string)=>{
-    if(movingRef.current||statusOf(it.card)===status||!['todo','inprogress','done'].includes(status))return;
+    if(movingRef.current||statusOf(it.card)===status||!['todo','inprogress','done','hold'].includes(status))return;
     const current=boardsRef.current[it.boardId]?.find(c=>c.id===it.card.id);if(!current)return;
     const updated={...current,colId:status,sortOrder:null};
     movingRef.current=true;setMovingCards(true);
@@ -1676,7 +1673,7 @@ export default function App() {
 
   // ── 키보드 단축키 ──
   const kb=useRef<{[k:string]:any}>({});
-  kb.current={showPanel,showHelp,showCleanup,view,orderedItems,selectedKey,toast,
+  kb.current={showPanel,showHelp,showCleanup,view,orderedItems,selectedKey,toast,activeLane,setActiveLane,changeStage,catFilter,
     openNewCard,openQuick,deleteCard,openCard,setCatFilter,setView,setSelectedKey,setShowHelp,setShowPanel,setShowCleanup};
   useEffect(()=>{
     const h=(e:KeyboardEvent)=>{
@@ -1708,11 +1705,25 @@ export default function App() {
         case "4": k.setView("kanban"); k.setCatFilter("personal"); return;
       }
       if(e.code==="NumpadAdd"){e.preventDefault();k.openQuick();return;}
-      if(k.view!=="kanban"||!list.length) return;
-      if(["ArrowDown","ArrowRight","j","J"].includes(e.key)){
-        e.preventDefault(); k.setSelectedKey(itemKey(list[Math.min(list.length-1,idx+1)]));
-      } else if(["ArrowUp","ArrowLeft","k","K"].includes(e.key)){
-        e.preventDefault(); k.setSelectedKey(itemKey(list[Math.max(0,idx<0?0:idx-1)]));
+      if(k.view!=="kanban") return;
+      const current=idx>=0?list[idx]:null;
+      const lane=current?statusOf(current.card):k.activeLane;
+      const columns=k.catFilter==="blog"?["todo","inprogress"]:["todo","inprogress","done"];
+      const laneItems=list.filter(i=>statusOf(i.card)===lane);
+      const row=current?laneItems.findIndex(i=>itemKey(i)===itemKey(current)):0;
+      if(e.shiftKey&&e.key.toLowerCase()==="h"&&current){
+        e.preventDefault();if(!e.repeat){const next=lane==="hold"?"todo":"hold";k.setActiveLane(next);void k.changeStage(current,next);}return;
+      }
+      if(e.key==="ArrowLeft"||e.key==="ArrowRight"){
+        e.preventDefault();const pos=columns.indexOf(lane),next=columns[Math.max(0,Math.min(columns.length-1,(pos<0?0:pos)+(e.key==="ArrowRight"?1:-1)))];
+        if(e.shiftKey){if(current&&!e.repeat&&next!==lane){k.setActiveLane(next);void k.changeStage(current,next);}return;}
+        k.setActiveLane(next);const targets=list.filter(i=>statusOf(i.card)===next);
+        k.setSelectedKey(targets.length?itemKey(targets[Math.min(row,targets.length-1)]):null);return;
+      }
+      if(["ArrowDown","j","J","ArrowUp","k","K"].includes(e.key)){
+        e.preventDefault();const down=["ArrowDown","j","J"].includes(e.key),index=current?row:(down?-1:0);
+        const target=laneItems[Math.max(0,Math.min(laneItems.length-1,index+(down?1:-1)))];
+        if(target)k.setSelectedKey(itemKey(target));
       } else if(e.key==="Enter"&&idx>=0){
         e.preventDefault(); k.openCard(list[idx].card,list[idx].boardId);
       } else if(e.key==="Delete"&&idx>=0){
@@ -1890,7 +1901,7 @@ export default function App() {
               ? <KanbanView blog={catFilter==="blog"} items={items} selectedKey={selectedKey} onSelect={setSelectedKey}
                   onOpen={it=>openCard(it.card,it.boardId)}
                   onProgressChange={handleProgressChange}
-                  onMove={handleMove} onPlace={placeCard} moving={movingCards} onAdd={s=>openQuick(s)} isMobile={isMobile}
+                  onMove={handleMove} onPlace={placeCard} moving={movingCards} activeLane={activeLane} onLane={setActiveLane} onAdd={s=>openQuick(s)} isMobile={isMobile}
                   onCardDelete={it=>deleteCard(it.card.id,it.boardId)}
                   quickStatus={quickStatus}
                   quickLabel={`${CAT_FILTERS.find(f=>f.id===catFilter)?.ko==="전체"?"회사":CAT_FILTERS.find(f=>f.id===catFilter)?.ko}에 추가`}

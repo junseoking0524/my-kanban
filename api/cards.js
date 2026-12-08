@@ -52,7 +52,7 @@ async function ensureGrid(sheets, sheetName) {
 
 const headerChecked = new Set();
 
-const STATUS_IDS = new Set(['todo', 'inprogress', 'done', 'check', 'carry', 'memo']);
+const STATUS_IDS = new Set(['todo', 'inprogress', 'done', 'hold', 'check', 'carry', 'memo']);
 
 // 예전 append 버그로 오른쪽으로 밀려 저장된 행을 읽을 때 앞쪽 빈 칸을 걷어낸다.
 // id가 없는 행(첫 값이 상태값)은 주소를 알 수 없으므로 빈 행처럼 건너뛴다.
