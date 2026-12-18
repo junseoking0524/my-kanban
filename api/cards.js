@@ -27,7 +27,7 @@ async function getAuth() {
 
 // 시트 컬럼: A id | B colId | C title | D note | E dueDate | F labelId | G calEventId
 //           H tags(JSON) | I progress | J category | K priority | L sortOrder
-const LAST_COL = 'L';
+const LAST_COL = 'N';
 const gridChecked = new Set();
 
 // 탭의 열 수가 12(L)보다 적으면 쓰기가 'exceeds grid limits'로 실패하므로 미리 늘려 둔다
@@ -42,7 +42,7 @@ async function ensureGrid(sheets, sheetName) {
   const have = tab.properties.gridProperties?.columnCount || 0;
   const haveRows = tab.properties.gridProperties?.rowCount || 0;
   const requests = [];
-  if (have < 12) requests.push({ appendDimension: { sheetId: tab.properties.sheetId, dimension: 'COLUMNS', length: 12 - have } });
+  if (have < 14) requests.push({ appendDimension: { sheetId: tab.properties.sheetId, dimension: 'COLUMNS', length: 14 - have } });
   if (haveRows < 2000) requests.push({ appendDimension: { sheetId: tab.properties.sheetId, dimension: 'ROWS', length: 2000 - haveRows } });
   if (requests.length) {
     await sheets.spreadsheets.batchUpdate({ spreadsheetId: SHEET_ID, requestBody: { requests } });
@@ -98,7 +98,11 @@ async function insertRow(sheets, sheetName, row) {
 function rowToCard(r) {
   let tags = [];
   try { tags = r[7] ? JSON.parse(r[7]) : []; } catch { tags = []; }
+  let offers=[];
+  try { const parsed=JSON.parse(r[13]||'[]'); if(Array.isArray(parsed)) offers=parsed; } catch {}
   return {
+    price: r[12]!==undefined&&String(r[12]).trim()!==''&&Number.isFinite(Number(r[12]))?Number(r[12]):null,
+    offers,
     id: r[0],
     colId: r[1],
     title: r[2],
@@ -118,6 +122,7 @@ function cardToRow(c, calEventId) {
   return [
     c.id, c.colId || '', c.title || '', c.note || '', c.dueDate || '', c.labelId || '',
     calEventId || '', JSON.stringify(c.tags || []), c.progress ?? 0, c.category || '', c.priority || 'normal', typeof c.sortOrder === 'number' && Number.isFinite(c.sortOrder) ? c.sortOrder : '',
+    typeof c.price==='number'&&Number.isFinite(c.price)&&c.price>=0?c.price:'', JSON.stringify(c.offers||[]),
   ];
 }
 
@@ -191,6 +196,11 @@ export default async function handler(req, res) {
   const sheets = google.sheets({ version: 'v4', auth });
   const calendar = google.calendar({ version: 'v3', auth });
   const { boardId, id } = req.query;
+  if (['POST','PUT'].includes(req.method)) {
+    const c=req.body||{};
+    const validAmount=v=>v===null||v===undefined||(typeof v==='number'&&Number.isFinite(v)&&v>=0&&v<=1000000000000);
+    if(!validAmount(c.price)||(c.offers!==undefined&&(!Array.isArray(c.offers)||c.offers.length>50||c.offers.some(o=>!o||typeof o.id!=='string'||typeof o.shop!=='string'||typeof o.url!=='string'||typeof o.note!=='string'||!validAmount(o.price)||!validAmount(o.shipping)))))return res.status(400).json({error:'가격 또는 구매처 정보를 확인해 주세요.'});
+  }
   const sheetName = boardId === 'personal' ? 'personal' : 'work';
   const readRows = async () => {
     const resp = await sheets.spreadsheets.values.get({
@@ -203,14 +213,14 @@ export default async function handler(req, res) {
   try {
     await ensureGrid(sheets, sheetName);
 
-    // 확장 컬럼 헤더(H1:L1)를 탭별로 보장
+    // 확장 컬럼 헤더(H1:N1)를 탭별로 보장
     if (!headerChecked.has(sheetName)) {
       try {
         await sheets.spreadsheets.values.update({
           spreadsheetId: SHEET_ID,
-          range: `${sheetName}!H1:L1`,
+          range: `${sheetName}!H1:N1`,
           valueInputOption: 'RAW',
-          requestBody: { values: [['tags', 'progress', 'category', 'priority', 'sortOrder']] },
+          requestBody: { values: [['tags', 'progress', 'category', 'priority', 'sortOrder', 'price', 'offers']] },
         });
         headerChecked.add(sheetName);
       } catch (e) { console.error('Header update error:', e.message); }
@@ -251,6 +261,8 @@ export default async function handler(req, res) {
       const rowNum = rowIdx + 2;
       const old = rowToCard(rows[rowIdx]);
       if(c.sortOrder===undefined)c.sortOrder=old.sortOrder;
+      if(c.price===undefined)c.price=old.price;
+      if(c.offers===undefined)c.offers=old.offers;
       let calEventId = old.calEventId;
 
       const newKey = calendarKey(c, sheetName);
@@ -294,4 +306,5 @@ export default async function handler(req, res) {
     return res.status(500).json({ error: e.message });
   }
 }
+
 

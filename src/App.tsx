@@ -1,3 +1,4 @@
+import {PurchaseEditor,PurchaseSummary,type PurchaseOffer} from "./WannaGet";
 import {parseDueDateInput} from "./date-input";
 import ImportantInfo from "./ImportantInfo";
 import { TEMPLATE as BLOG_TEMPLATE } from "../lib/content-planning.js";
@@ -274,8 +275,9 @@ type Card = {
   id:string; colId:string; title:string; note?:string;
   dueDate?:string; labelId?:string; calEventId?:string; tags?:string[];
   sortOrder?: number | null;
+  price?:number|null; offers?:PurchaseOffer[];
   progress?: number; // 0-100 manual override
-  category?: "company"|"biz"|"personal"|"obok"|"blog"|"carrot";
+  category?: "company"|"biz"|"personal"|"obok"|"blog"|"wannaget"|"carrot";
   priority?: "urgent"|"important"|"normal";
 };
 
@@ -285,6 +287,7 @@ const CATEGORIES = [
   { id:"personal", ko:"개인", cls:"pill-me"  },
   { id:"obok", ko:"오복이", cls:"pill-me" },
   { id:"blog", ko:"0bokpapa", cls:"pill-me" },
+  { id:"wannaget", ko:"￦anna get", cls:"pill-me" },
   { id:"carrot", ko:"당근", cls:"pill-me" },
 ] as const;
 const PRIORITIES = [
@@ -295,12 +298,12 @@ const PRIORITIES = [
 const PRIO_RANK:Record<string,number> = { urgent:0, important:1, normal:2 };
 
 function catOf(card:Card, boardId:string){ return card.category || (boardId==="personal"?"personal":"company"); }
-function personalCategory(category:Card["category"]){ return category==="personal"||category==="obok"||category==="blog"||category==="carrot"; }
-function categoryMatches(filter:CatFilter, category:Card["category"]){ return filter==="all"||filter===category||(filter==="personal"&&category!=="carrot"&&personalCategory(category)); }
+function personalCategory(category:Card["category"]){ return category==="personal"||category==="obok"||category==="blog"||category==="wannaget"||category==="carrot"; }
+function categoryMatches(filter:CatFilter, category:Card["category"]){ return filter==="all"||filter===category||(filter==="personal"&&category!=="carrot"&&category!=="wannaget"&&personalCategory(category)); }
 function localToday(){ const d=new Date(); return `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,"0")}-${String(d.getDate()).padStart(2,"0")}`; }
 // 상태: TO-DO / WIP / DONE (예전 개인 보드의 확인·챙길 것·메모는 TO-DO로 취급)
 function statusOf(card:Card):"todo"|"inprogress"|"done"|"hold"{ return card.colId==="hold"||card.colId==="inprogress"||card.colId==="done"?card.colId:"todo"; }
-function isDoneCard(card:Card){ return statusOf(card)==="done"; }
+function isDoneCard(card:Card){ return card.category!=="wannaget"&&statusOf(card)==="done"; }
 // 긴급도 칩: 날짜가 있으면 날짜, 없으면 긴급/중요/기본
 function urgencyChip(card:Card){
   const KO=["일","월","화","수","목","금","토"];
@@ -643,6 +646,8 @@ function SidePanel({card,boardId,onClose,onSave,onDelete,allTags}:{
               value={form.category} onChange={v=>v&&setForm(f=>({...f,category:v}))}/>
           </PanelField>
 
+          {form.category==="wannaget"&&<PurchaseEditor price={form.price} offers={form.offers} onChange={v=>setForm(f=>({...f,...v}))}/>}
+
           <PanelField label="긴급도" hint="마감일이 있으면 날짜가 표시돼요">
             <ChoiceGroup options={PRIORITIES.map(c=>({id:c.id,ko:c.ko}))}
               value={form.priority} onChange={v=>v&&setForm(f=>({...f,priority:v}))}/>
@@ -895,6 +900,7 @@ function CardTile({it,selected,onSelect,onOpen,onProgressChange,onDelete,onPlace
       <div style={{marginTop:3}}><CardHead card={card} boardId={boardId}/></div>
       <div style={{marginTop:4,fontSize:13,color:"#111",lineHeight:1.4,wordBreak:"break-word",fontWeight:500,
         textDecoration:done?"line-through":"none"}}>{card.title}</div>
+      {card.category==="wannaget"&&<PurchaseSummary price={card.price} offers={card.offers} expanded={statusOf(card)==="done"}/>}
       {((card.tags||[]).length>0||prog>0)&&(
         <div style={{display:"flex",alignItems:"center",flexWrap:"wrap",gap:4,marginTop:5}}>
           {(card.tags||[]).map(t=><span key={t} className="tag-pill">{t}</span>)}
@@ -911,7 +917,7 @@ function CardTile({it,selected,onSelect,onOpen,onProgressChange,onDelete,onPlace
 // 오늘·내일·모레, 시간(14:00), 구분 ((회사)·(Biz)·(개인))을 뽑아 제목에서 빼고 속성으로 넣는다.
 function parseQuick(raw:string,now=new Date()){
   let t=" "+raw.trim()+" ";
-  let dueDate="", category:""|"company"|"biz"|"personal"|"obok"|"blog"|"carrot"="";
+  let dueDate="", category:""|"company"|"biz"|"personal"|"obok"|"blog"|"wannaget"|"carrot"="";
   const cm=t.match(/[(（\[]\s*(회사|biz|비즈|개인|오복이|당근)\s*[)）\]]/i);
   if(cm){
     const k=cm[1].toLowerCase();
@@ -1024,28 +1030,29 @@ function BlogScratchpad() {
 }
 
 function KanbanView({items,selectedKey,onSelect,onOpen,onProgressChange,onMove,onAdd,isMobile,onCardDelete,
-  quickStatus,quickLabel,onQuickAdd,onQuickClose,blog=false,onPlace,moving=false,activeLane,onLane}:{
+  quickStatus,quickLabel,onQuickAdd,onQuickClose,blog=false,wanna=false,onPlace,moving=false,activeLane,onLane}:{
   items:Item[]; selectedKey:string|null; onSelect:(k:string)=>void;
   onOpen:(i:Item)=>void; onProgressChange:(cardId:string,boardId:string,v:number)=>void;
   onMove:(status:string)=>void; onAdd:(status:string)=>void; isMobile:boolean; onCardDelete:(i:Item)=>void;
   onPlace:(target:Item,after:boolean)=>void; moving?:boolean; activeLane:string; onLane:(status:string)=>void;
-  blog?:boolean; quickStatus:string|null; quickLabel:string; onQuickAdd:(status:string,text:string)=>void; onQuickClose:()=>void;
+  wanna?:boolean; blog?:boolean; quickStatus:string|null; quickLabel:string; onQuickAdd:(status:string,text:string)=>void; onQuickClose:()=>void;
 }) {
   const [over,setOver]=useState<string|null>(null);
   const renderLane=(sec:{id:string;cls:string;ko:string;sub:string},parking=false)=>{
+    const label=wanna?({todo:"탐색중",inprogress:"확인중",done:"구매 대기 중",hold:"보류"} as Record<string,string>)[sec.id]:sec.sub;
     const list=items.filter(i=>statusOf(i.card)===sec.id).sort((a,b)=>compareCardOrder(a.card,b.card));
     return <div key={sec.id} data-status={sec.id} className={`sec-col${over===sec.id?" over":""}`}
-      aria-label={`${sec.sub} 보드`} style={{...(parking?{background:"#fff7f7",borderColor:"#edcccc",minHeight:90}:{}),outline:activeLane===sec.id&&!selectedKey?"2px solid #a1a1aa":undefined,outlineOffset:2}}
+      aria-label={`${label} 보드`} style={{...(parking?{background:"#fff7f7",borderColor:"#edcccc",minHeight:90}:{}),outline:activeLane===sec.id&&!selectedKey?"2px solid #a1a1aa":undefined,outlineOffset:2}}
       onDragOver={e=>{e.preventDefault();setOver(sec.id);}}
       onDragLeave={e=>{if(!e.currentTarget.contains(e.relatedTarget as Node))setOver(null);}}
       onDrop={e=>{e.preventDefault();setOver(null);onLane(sec.id);onMove(sec.id);}}>
       <div data-lane-heading={sec.id} className={`sec-head ${sec.cls}`} onClick={()=>{onLane(sec.id);onSelect("");}}
         style={parking?{padding:"5px 12px",background:"#f6dddd",color:"#9f4b4b",gap:6}:undefined}>
-        <span className="sec-title">{parking?"ON HOLD":blog?sec.sub:sec.ko}</span>
-        {!blog&&!parking&&<span style={{fontSize:11,opacity:.7,fontWeight:500}}>{sec.sub}</span>}
+        <span className="sec-title">{parking?"ON HOLD":wanna?label:blog?sec.sub:sec.ko}</span>
+        {!wanna&&!blog&&!parking&&<span style={{fontSize:11,opacity:.7,fontWeight:500}}>{sec.sub}</span>}
         {parking&&<span style={{fontSize:11,opacity:.7,fontWeight:500}}>보류</span>}
         <span className="sec-count" style={{marginLeft:"auto"}}>{list.length}</span>
-        <button onClick={e=>{e.stopPropagation();onLane(sec.id);onAdd(sec.id);}} title={`${sec.ko}에 카드 추가`}
+        <button onClick={e=>{e.stopPropagation();onLane(sec.id);onAdd(sec.id);}} title={`${wanna?label:sec.ko}에 카드 추가`}
           style={{width:parking?18:22,height:parking?18:22,borderRadius:6,fontSize:15,lineHeight:1,color:"inherit",border:"1px solid currentColor",opacity:.75,display:"flex",alignItems:"center",justifyContent:"center"}}>+</button>
       </div>
       {quickStatus===sec.id&&<QuickBar label={quickLabel} isMobile={isMobile} onAdd={t=>onQuickAdd(sec.id,t)} onClose={onQuickClose}/>}
@@ -1177,7 +1184,7 @@ function HelpOverlay({onClose}:{onClose:()=>void}) {
 // PlanningView — 월간 플래닝. 날짜를 누르면 별도 입력창이 열리고, 입력한 내용은 TO-DO로 추가
 // ─────────────────────────────────────────────────────────────────────────────
 function PlanningView({onAddTasks,isMobile}:{
-  onAddTasks:(lines:string[],date:string,category:"company"|"biz"|"personal"|"obok"|"blog"|"carrot")=>void; isMobile:boolean;
+  onAddTasks:(lines:string[],date:string,category:"company"|"biz"|"personal"|"obok"|"blog"|"wannaget"|"carrot")=>void; isMobile:boolean;
 }) {
   const today = new Date();
   const [view,setView] = useState({y:today.getFullYear(),m:today.getMonth()});
@@ -1186,7 +1193,7 @@ function PlanningView({onAddTasks,isMobile}:{
   });
   const [editingDay,setEditingDay] = useState<string|null>(null);
   const [editVal,setEditVal] = useState("");
-  const [editCat,setEditCat] = useState<"company"|"biz"|"personal"|"obok"|"blog"|"carrot">("company");
+  const [editCat,setEditCat] = useState<"company"|"biz"|"personal"|"obok"|"blog"|"wannaget"|"carrot">("company");
   const taRef = useRef<HTMLTextAreaElement>(null);
 
   const toKey=(y:number,m:number,d:number)=>`${y}-${String(m+1).padStart(2,"0")}-${String(d).padStart(2,"0")}`;
@@ -1315,10 +1322,10 @@ function PlanningView({onAddTasks,isMobile}:{
 // ─────────────────────────────────────────────────────────────────────────────
 // App
 // ─────────────────────────────────────────────────────────────────────────────
-type CatFilter = "all"|"company"|"biz"|"personal"|"obok"|"blog"|"carrot";
+type CatFilter = "all"|"company"|"biz"|"personal"|"obok"|"blog"|"wannaget"|"carrot";
 type ViewId = "xmind"|"info"|"memo"|"mindmap"|"kanban"|"mandala"|"planning"|"nutrition"|"monitor";
 const CAT_FILTERS:{id:CatFilter;ko:string}[] = [
-  {id:"all",ko:"전체"},{id:"company",ko:"회사"},{id:"biz",ko:"biz"},{id:"personal",ko:"개인"},{id:"obok",ko:"오복이"},{id:"blog",ko:"0bokpapa"},{id:"carrot",ko:"당근"},
+  {id:"all",ko:"전체"},{id:"company",ko:"회사"},{id:"biz",ko:"biz"},{id:"personal",ko:"개인"},{id:"obok",ko:"오복이"},{id:"blog",ko:"0bokpapa"},{id:"wannaget",ko:"￦anna get"},{id:"carrot",ko:"당근"},
 ];
 const SIDEBAR_W = 214;
 
@@ -1332,7 +1339,7 @@ export default function App() {
   const [showPanel,setShowPanel] = useState(false);
   const [activeTagFilter,setActiveTagFilter] = useState<string|null>(null);
   const [view,setView] = useState<ViewId>(new URLSearchParams(window.location.search).get("view")==="xmind"?"xmind":new URLSearchParams(window.location.search).get("view")==="info"?"info":new URLSearchParams(window.location.search).get("view")==="memo"?"memo":new URLSearchParams(window.location.search).get("view")==="planning"?"planning":new URLSearchParams(window.location.search).get("view")==="mindmap"?"mindmap":new URLSearchParams(window.location.search).get("view")==="nutrition"?"nutrition":new URLSearchParams(window.location.search).get("view")==="monitor"?"monitor":"kanban");
-  const [catFilter,setCatFilter] = useState<CatFilter>(()=>new URLSearchParams(location.search).get("board")==="carrot"?"carrot":new URLSearchParams(location.search).get("board")==="0bokpapa"?"blog":"all");
+  const [catFilter,setCatFilter] = useState<CatFilter>(()=>new URLSearchParams(location.search).get("board")==="wannaget"?"wannaget":new URLSearchParams(location.search).get("board")==="carrot"?"carrot":new URLSearchParams(location.search).get("board")==="0bokpapa"?"blog":"all");
   const [selectedKey,setSelectedKey] = useState<string|null>(null);
   const [showHelp,setShowHelp] = useState(false);
   const [showCleanup,setShowCleanup] = useState(false);
@@ -1501,7 +1508,7 @@ export default function App() {
   };
 
   // 플래닝에서 입력한 줄 → TO-DO 카드
-  const addPlanTasks=(lines:string[],date:string,category:"company"|"biz"|"personal"|"obok"|"blog"|"carrot")=>{
+  const addPlanTasks=(lines:string[],date:string,category:"company"|"biz"|"personal"|"obok"|"blog"|"wannaget"|"carrot")=>{
     const target=personalCategory(category)?"personal":"work";
     const cards:Card[]=lines.map(title=>({id:newCardId(),colId:"todo",title,dueDate:date,category,priority:"normal"}));
     setBoards(prev=>({...prev,[target]:[...prev[target],...cards]}));
@@ -1796,7 +1803,7 @@ export default function App() {
 
         {!isMobile&&(
           <div className="metal-side" style={{width:SIDEBAR_W,flexShrink:0,padding:"16px 12px",overflowY:"auto"}}>
-            <MiniCalendar cards={allCards} onDayClick={d=>openNew("todo",personalCategory(catFilter==="all"?undefined:catFilter)?"personal":"work",{dueDate:d,category:catFilter==="obok"||catFilter==="blog"||catFilter==="carrot"||catFilter==="personal"?catFilter:"company",priority:"normal"})}/>
+            <MiniCalendar cards={allCards} onDayClick={d=>openNew("todo",personalCategory(catFilter==="all"?undefined:catFilter)?"personal":"work",{dueDate:d,category:catFilter==="obok"||catFilter==="blog"||catFilter==="carrot"||catFilter==="wannaget"||catFilter==="personal"?catFilter:"company",priority:"normal"})}/>
             <div style={{height:1,background:"#c4c7ce",margin:"16px 0"}}/>
             <div style={{fontSize:10,fontWeight:700,color:"#8a8d96",letterSpacing:"0.1em",textTransform:"uppercase",margin:"0 4px 8px"}}>보드</div>
 
@@ -1809,7 +1816,7 @@ export default function App() {
             {kanbanOpen&&<div id="kanban-category-nav" role="group" aria-label="칸반보드 분류">{CAT_FILTERS.map(f=>{
               const active=view==="kanban"&&catFilter===f.id;
               return (
-                <button key={f.id} style={{...navItem(active,true),...((f.id==="obok"||f.id==="blog"||f.id==="carrot")?{paddingLeft:50}:{})}} onClick={()=>goKanban(f.id)}>
+                <button key={f.id} style={{...navItem(active,true),...((f.id==="obok"||f.id==="blog"||f.id==="wannaget"||f.id==="carrot")?{paddingLeft:50}:{})}} onClick={()=>goKanban(f.id)}>
                   {f.ko}
                   <span style={{marginLeft:"auto",fontSize:10,opacity:.7}}>{countOf(f.id)}</span>
                 </button>
@@ -1898,7 +1905,7 @@ export default function App() {
               /> : view==="nutrition" ? <NutritionDashboard/> : loading
               ? <div style={{textAlign:"center",color:"var(--text-light)",paddingTop:60,fontSize:13}}>불러오는 중…</div>
               : view==="kanban"
-              ? <KanbanView blog={catFilter==="blog"} items={items} selectedKey={selectedKey} onSelect={setSelectedKey}
+              ? <KanbanView wanna={catFilter==="wannaget"} blog={catFilter==="blog"} items={items} selectedKey={selectedKey} onSelect={setSelectedKey}
                   onOpen={it=>openCard(it.card,it.boardId)}
                   onProgressChange={handleProgressChange}
                   onMove={handleMove} onPlace={placeCard} moving={movingCards} activeLane={activeLane} onLane={setActiveLane} onAdd={s=>openQuick(s)} isMobile={isMobile}
@@ -1954,7 +1961,7 @@ export default function App() {
       )}
 
       {showHelp&&<HelpOverlay onClose={()=>setShowHelp(false)}/>}
-      {showCleanup&&<CleanupModal cards={(boards.personal||[]).filter(c=>c.category!=="obok"&&c.category!=="blog"&&c.category!=="carrot")} onClose={()=>setShowCleanup(false)} onDelete={cleanupDelete}/>}
+      {showCleanup&&<CleanupModal cards={(boards.personal||[]).filter(c=>c.category!=="obok"&&c.category!=="blog"&&c.category!=="carrot"&&c.category!=="wannaget")} onClose={()=>setShowCleanup(false)} onDelete={cleanupDelete}/>}
 
       {showPanel&&(
         <SidePanel card={editCard} boardId={editBoardId}
@@ -1965,6 +1972,7 @@ export default function App() {
     </>
   );
 }
+
 
 
 
