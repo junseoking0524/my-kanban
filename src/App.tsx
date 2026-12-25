@@ -1,3 +1,4 @@
+import {SelectionCanvas} from "./SelectionCanvas";
 import {PurchaseEditor,PurchaseSummary,type PurchaseOffer} from "./WannaGet";
 import {parseDueDateInput} from "./date-input";
 import ImportantInfo from "./ImportantInfo";
@@ -338,7 +339,7 @@ function CardHead({card,boardId}:{card:Card;boardId:string}) {
   );
 }
 
-let gDrag: { cardId:string|null; boardId:string|null; card:Card|null } =
+let gDrag: { cardId:string|null; boardId:string|null; card:Card|null; keys?:string[] } =
   { cardId:null, boardId:null, card:null };
 
 function apiFetch(method:string, boardId:string, body?:any, cardId?:string) {
@@ -835,7 +836,8 @@ type Item = { card:Card; boardId:string };
 const itemKey = (i:Item) => `${i.boardId}:${i.card.id}`;
 const STATUS_RANK:Record<string,number> = { todo:0, inprogress:1, done:2, hold:3 };
 
-function CardTile({it,selected,onSelect,onOpen,onProgressChange,onDelete,onPlace,moving=false}:{
+function CardTile({it,selected,onSelect,onOpen,onProgressChange,onDelete,onPlace,moving=false,bulkSelected=false,bulkMode=false,onToggle,onStartDrag}:{
+  bulkSelected?:boolean; bulkMode?:boolean; onToggle:(key:string)=>void; onStartDrag:(it:Item)=>void;
   onPlace:(target:Item,after:boolean)=>void; moving?:boolean;
   it:Item; selected:boolean; onSelect:(k:string)=>void;
   onOpen:(i:Item)=>void; onProgressChange:(cardId:string,boardId:string,v:number)=>void;
@@ -874,9 +876,9 @@ function CardTile({it,selected,onSelect,onOpen,onProgressChange,onDelete,onPlace
   };
   const swiping=dx!==0;
   return (
-    <div data-swipe-wrap="1" onDragOver={e=>{if(!gDrag.card||gDrag.cardId===card.id&&gDrag.boardId===boardId||statusOf(gDrag.card)!==statusOf(card)||moving)return;e.preventDefault();e.stopPropagation();e.dataTransfer.dropEffect="move";const rect=e.currentTarget.getBoundingClientRect();setDropSide(e.clientY<rect.top+rect.height/2?"before":"after");}}
+    <div data-swipe-wrap="1" onDragOver={e=>{if(!gDrag.card||gDrag.keys?.includes(k)||gDrag.cardId===card.id&&gDrag.boardId===boardId||moving)return;e.preventDefault();e.stopPropagation();e.dataTransfer.dropEffect="move";const rect=e.currentTarget.getBoundingClientRect();setDropSide(e.clientY<rect.top+rect.height/2?"before":"after");}}
       onDragLeave={e=>{if(!e.currentTarget.contains(e.relatedTarget as Node))setDropSide(null);}}
-      onDrop={e=>{setDropSide(null);if(!gDrag.card||statusOf(gDrag.card)!==statusOf(card))return;e.preventDefault();e.stopPropagation();const rect=e.currentTarget.getBoundingClientRect();onPlace(it,e.clientY>=rect.top+rect.height/2);}}
+      onDrop={e=>{setDropSide(null);if(!gDrag.card||moving)return;e.preventDefault();e.stopPropagation();const rect=e.currentTarget.getBoundingClientRect();onPlace(it,e.clientY>=rect.top+rect.height/2);}}
       style={{position:"relative",borderRadius:8,
       height:gone?0:undefined,opacity:gone?0:1,transition:gone?"opacity .16s":undefined}}>
       {dropSide&&<div aria-hidden="true" style={{position:"absolute",left:0,right:0,height:3,background:"#6366f1",borderRadius:2,zIndex:2,pointerEvents:"none",...(dropSide==="before"?{top:-3}:{bottom:1})}}/>}
@@ -888,16 +890,17 @@ function CardTile({it,selected,onSelect,onOpen,onProgressChange,onDelete,onPlace
         </div>
       )}
     <div data-key={k} data-card="1" tabIndex={-1}
-      onTouchStart={onTS} onTouchMove={onTM} onTouchEnd={onTE} onTouchCancel={()=>{sw.current=null;setDx(0);}}
-      className={`kcard${selected?" selected":""}`}
+      onTouchStart={bulkMode?undefined:onTS} onTouchMove={bulkMode?undefined:onTM} onTouchEnd={bulkMode?undefined:onTE} onTouchCancel={()=>{sw.current=null;setDx(0);}}
+      className={`kcard${selected||bulkSelected?" selected":""}`} aria-label={card.title} aria-selected={bulkSelected}
       draggable={!moving}
-      onDragStart={e=>{gDrag={cardId:card.id,boardId,card};e.dataTransfer.effectAllowed="move";e.dataTransfer.setData("text/plain",card.id);}}
+      onDragStart={e=>{onStartDrag(it);e.dataTransfer.effectAllowed="move";e.dataTransfer.setData("text/plain",card.id);}}
       onDragEnd={()=>{gDrag={cardId:null,boardId:null,card:null};}}
-      onClick={()=>{ if(swiped.current) return; onSelect(k);onOpen(it);}}
+      onClick={e=>{ if(swiped.current||moving) return; if(e.ctrlKey||e.metaKey||bulkMode){onToggle(k);return;} onSelect(k);onOpen(it);}}
       style={{position:"relative",overflow:"hidden",opacity:done?.62:1,touchAction:"pan-y",
         transform:dx?`translateX(${dx}px)`:undefined,transition:sw.current?"none":"transform .18s"}}>
+      <button type="button" data-card-select="1" aria-label={`${card.title} 선택`} aria-pressed={bulkSelected} draggable={false} onPointerDown={e=>e.stopPropagation()} onClick={e=>{e.stopPropagation();onToggle(k);}} style={{position:"absolute",right:6,top:8,zIndex:2,width:20,height:20,borderRadius:5,border:"1px solid #a1a1aa",background:bulkSelected?"#4f46e5":"#fff",color:"#fff",fontSize:13}}>{bulkSelected?"✓":""}</button>
       <ProgTopBar prog={prog} onChange={v=>onProgressChange(card.id,boardId,v)}/>
-      <div style={{marginTop:3}}><CardHead card={card} boardId={boardId}/></div>
+      <div style={{marginTop:3,paddingRight:24}}><CardHead card={card} boardId={boardId}/></div>
       <div style={{marginTop:4,fontSize:13,color:"#111",lineHeight:1.4,wordBreak:"break-word",fontWeight:500,
         textDecoration:done?"line-through":"none"}}>{card.title}</div>
       {card.category==="wannaget"&&<PurchaseSummary price={card.price} offers={card.offers} expanded={statusOf(card)==="done"}/>}
@@ -1030,7 +1033,8 @@ function BlogScratchpad() {
 }
 
 function KanbanView({items,selectedKey,onSelect,onOpen,onProgressChange,onMove,onAdd,isMobile,onCardDelete,
-  quickStatus,quickLabel,onQuickAdd,onQuickClose,blog=false,wanna=false,onPlace,moving=false,activeLane,onLane}:{
+  quickStatus,quickLabel,onQuickAdd,onQuickClose,blog=false,wanna=false,onPlace,moving=false,activeLane,onLane,selection,onSelection,onToggle,onStartDrag,onBulkMove,onBulkPosition,onBulkDelete}:{
+  selection:Set<string>; onSelection:(keys:string[])=>void; onToggle:(key:string)=>void; onStartDrag:(it:Item)=>void; onBulkMove:(status:string)=>void; onBulkPosition:(position:"top"|"middle"|"bottom")=>void; onBulkDelete:()=>void;
   items:Item[]; selectedKey:string|null; onSelect:(k:string)=>void;
   onOpen:(i:Item)=>void; onProgressChange:(cardId:string,boardId:string,v:number)=>void;
   onMove:(status:string)=>void; onAdd:(status:string)=>void; isMobile:boolean; onCardDelete:(i:Item)=>void;
@@ -1057,20 +1061,31 @@ function KanbanView({items,selectedKey,onSelect,onOpen,onProgressChange,onMove,o
       </div>
       {quickStatus===sec.id&&<QuickBar label={quickLabel} isMobile={isMobile} onAdd={t=>onQuickAdd(sec.id,t)} onClose={onQuickClose}/>}
       <div style={parking?{maxHeight:"calc(50dvh - 48px)",overflowY:"auto",padding:3,margin:-3}:undefined}>
-        {list.map(it=><CardTile key={itemKey(it)} it={it} selected={selectedKey===itemKey(it)} onSelect={k=>{onLane(sec.id);onSelect(k);}}
-          onOpen={onOpen} onProgressChange={onProgressChange} onDelete={isMobile?onCardDelete:undefined} onPlace={(target,after)=>{setOver(null);onPlace(target,after);}} moving={moving}/>)}
+        {list.map(it=><CardTile key={itemKey(it)} it={it} selected={selectedKey===itemKey(it)} bulkSelected={selection.has(itemKey(it))} bulkMode={selection.size>0} onToggle={k=>{onLane(sec.id);onToggle(k);}} onStartDrag={onStartDrag} onSelect={k=>{onLane(sec.id);onSelect(k);}}
+          onOpen={onOpen} onProgressChange={onProgressChange} onDelete={isMobile&&!selection.size?onCardDelete:undefined} onPlace={(target,after)=>{setOver(null);onPlace(target,after);}} moving={moving}/>)}
         {!list.length&&<div style={{textAlign:"center",color:parking?"#b77979":"#a1a1aa",fontSize:11,padding:parking?"16px 0":"18px 0"}}>{over===sec.id?"여기에 놓기":parking?"카드를 끌어다 잠시 보류":"비어 있음"}</div>}
       </div>
     </div>;
   };
   const parking=()=>renderLane({id:"hold",cls:"hold",ko:"ON HOLD",sub:"보류"},true);
-  return <>
+  return <SelectionCanvas disabled={moving||isMobile} selection={selection} onSelection={onSelection}>
+    <div data-bulk-toolbar="1" role="toolbar" aria-label="카드 선택 및 이동" style={{position:"sticky",top:0,zIndex:10,display:"flex",flexWrap:"wrap",alignItems:"center",gap:6,padding:"9px 10px",marginBottom:10,border:"1px solid #e4e4e7",borderRadius:10,background:selection.size?"#eef2ff":"#fafafa",fontSize:12}}>
+      <strong aria-live="polite">{selection.size?`${selection.size}개 선택`:"카드 선택"}</strong>
+      <button disabled={moving||!items.length} className="btn-light" onClick={()=>onSelection(items.map(itemKey))}>전체 선택</button>
+      {selection.size>0?<>
+        <button disabled={moving} className="btn-light" onClick={()=>onSelection([])}>선택 해제</button>
+        <select aria-label="선택 카드 단계 이동" disabled={moving} value="" onChange={e=>{if(e.target.value)onBulkMove(e.target.value);}} style={{maxWidth:"100%",padding:5,border:"1px solid #d4d4d8",borderRadius:6}}><option value="">단계 이동…</option>{[...SECTIONS.filter(s=>!blog||s.id!=="done"),{id:"hold",ko:"ON HOLD",sub:"보류"}].map(s=><option key={s.id} value={s.id}>{wanna?({todo:"탐색중",inprogress:"확인중",done:"구매 대기 중",hold:"보류"} as Record<string,string>)[s.id]:s.id==="hold"?"ON HOLD · 보류":s.ko}</option>)}</select>
+        {([['top','맨 위'],['middle','가운데'],['bottom','맨 아래']] as const).map(([p,label])=><button key={p} disabled={moving} className="btn-light" onClick={()=>onBulkPosition(p)}>{label}</button>)}
+        <button disabled={moving} onClick={onBulkDelete} style={{color:"#b91c1c",padding:"5px 9px",border:"1px solid #fca5a5",borderRadius:6}}>선택 삭제</button>
+      </>:<span style={{color:"#71717a"}}>{isMobile?"카드 오른쪽 선택 버튼을 누르세요":"Ctrl+클릭 · 빈 여백 드래그 · 카드 오른쪽 선택 버튼"}</span>}
+      {moving&&<span role="status">저장 중…</span>}
+    </div>
     {!isMobile&&<div style={{fontSize:10,color:"#8a8d96",marginBottom:9}}>← → 칸 이동 · ↑ ↓ 카드 선택 · Shift+← → 카드 단계 이동 · Shift+H 보류 / TO-DO 복귀</div>}
     <div style={{display:"grid",gap:12,alignItems:"start",gridTemplateColumns:isMobile?"1fr":"repeat(3,minmax(0,1fr))"}}>
       {SECTIONS.filter(sec=>!blog||sec.id!=="done").map(sec=>sec.id==="done"?<div key="done-stack" style={{display:"grid",gap:12,minWidth:0}}>{renderLane(sec)}{parking()}</div>:renderLane(sec))}
       {blog&&<div style={{display:"grid",gap:12,minWidth:0}}><BlogScratchpad/>{parking()}</div>}
     </div>
-  </>;
+  </SelectionCanvas>;
 }
 
 // ─────────────────────────────────────────────────────────────────────────────
@@ -1130,7 +1145,9 @@ const SHORTCUTS:[string[],string][] = [
   [["Shift","← / →"],"선택한 카드를 이전 / 다음 단계로 이동"],
   [["Shift","H"],"선택한 카드 보류 / TO-DO로 복귀"],
   [["Enter"],"선택한 카드 편집"],
-  [["Delete"],"선택한 카드 삭제"],
+  [["Delete"],"선택한 카드 삭제 (복수 선택도 가능)"],
+  [["Ctrl","클릭"],"카드 복수 선택 / 해제"],
+  [["Ctrl","A"],"현재 목록의 모든 카드 선택"],
   [["Ctrl","Z"],"방금 삭제한 카드 되돌리기"],
   [["1","2","3","4"],"전체 / 회사 / Biz / 개인 보기"],
   [["?"],"이 도움말 열기·닫기"],
@@ -1340,6 +1357,8 @@ export default function App() {
   const [activeTagFilter,setActiveTagFilter] = useState<string|null>(null);
   const [view,setView] = useState<ViewId>(new URLSearchParams(window.location.search).get("view")==="xmind"?"xmind":new URLSearchParams(window.location.search).get("view")==="info"?"info":new URLSearchParams(window.location.search).get("view")==="memo"?"memo":new URLSearchParams(window.location.search).get("view")==="planning"?"planning":new URLSearchParams(window.location.search).get("view")==="mindmap"?"mindmap":new URLSearchParams(window.location.search).get("view")==="nutrition"?"nutrition":new URLSearchParams(window.location.search).get("view")==="monitor"?"monitor":"kanban");
   const [catFilter,setCatFilter] = useState<CatFilter>(()=>new URLSearchParams(location.search).get("board")==="wannaget"?"wannaget":new URLSearchParams(location.search).get("board")==="carrot"?"carrot":new URLSearchParams(location.search).get("board")==="0bokpapa"?"blog":"all");
+  const [selection,setSelection]=useState<Set<string>>(new Set());
+  useEffect(()=>{setSelection(new Set());},[catFilter,view,activeTagFilter]);
   const [selectedKey,setSelectedKey] = useState<string|null>(null);
   const [showHelp,setShowHelp] = useState(false);
   const [showCleanup,setShowCleanup] = useState(false);
@@ -1524,7 +1543,7 @@ export default function App() {
   const deleting=useRef<Set<string>>(new Set());
   const deleteCard=async(cardId:string,boardId:string)=>{
     const dk=`${boardId}:${cardId}`;
-    if(deleting.current.has(dk)) return; // 키 반복·중복 호출 방지
+    if(movingRef.current||deleting.current.has(dk)) return; // 키 반복·중복 호출 방지
     const card=boardsRef.current[boardId]?.find(c=>c.id===cardId);
     if(!card) return;
     deleting.current.add(dk);
@@ -1590,37 +1609,81 @@ export default function App() {
     catch{showToast("단계 이동을 저장하지 못했습니다. 다시 시도해 주세요.");await loadAll();}
     finally{movingRef.current=false;setMovingCards(false);}
   };
-  const placeCard=async(target:Item,after:boolean)=>{
-    const {cardId,boardId,card}=gDrag;
-    gDrag={cardId:null,boardId:null,card:null};
-    if(movingRef.current||!card||!boardId||!cardId||statusOf(card)!==statusOf(target.card))return;
-    const all=Object.entries(boardsRef.current).flatMap(([boardId,cards])=>cards.map(card=>({card,boardId}))).filter(i=>statusOf(i.card)===statusOf(target.card)).sort((a,b)=>compareCardOrder(a.card,b.card));
-    const a=all.findIndex(i=>i.boardId===boardId&&i.card.id===cardId);
-    if(a<0||itemKey(all[a])===itemKey(target))return;
-    const original=all.map(itemKey).join('|');
-    const [source]=all.splice(a,1),b=all.findIndex(i=>itemKey(i)===itemKey(target));
-    if(b<0)return;
-    all.splice(b+(after?1:0),0,source);
-    if(all.map(itemKey).join('|')===original)return;
-    const ranks=new Map(all.map((i,n)=>[itemKey(i),n]));
+  const selectedItems=orderedItems.filter(i=>selection.has(itemKey(i)));
+  const toggleSelection=(key:string)=>{if(movingRef.current)return;setSelection(prev=>{const next=new Set(prev);next.has(key)?next.delete(key):next.add(key);return next;});setSelectedKey(key);};
+  const startCardDrag=(it:Item)=>{
+    setActiveLane(statusOf(it.card));
+    const keys=selection.has(itemKey(it))?selectedItems.map(itemKey):[itemKey(it)];
+    if(!selection.has(itemKey(it)))setSelection(new Set());setSelectedKey(itemKey(it));
+    gDrag={cardId:it.card.id,boardId:it.boardId,card:it.card,keys};
+  };
+  // Resolve cards at operation time; never send stale panel data over newer edits.
+  const resolveItems=(keys:string[])=>Object.entries(boardsRef.current).flatMap(([boardId,cards])=>cards.map(card=>({boardId,card}))).filter(i=>keys.includes(itemKey(i)));
+  const persistPlacement=async(sources:Item[],status:string,anchor?:Item,after=false,position?:"top"|"middle"|"bottom")=>{
+    if(movingRef.current||!sources.length)return;
+    const keys=new Set(sources.map(itemKey));
+    const rest=orderedItems.filter(i=>statusOf(i.card)===status&&!keys.has(itemKey(i)));
+    let at=position==="top"?0:position==="middle"?Math.floor(rest.length/2):rest.length;
+    if(anchor){const idx=rest.findIndex(i=>itemKey(i)===itemKey(anchor));if(idx<0)return;at=idx+(after?1:0);}
+    const block=[...sources].sort((a,b)=>STATUS_RANK[statusOf(a.card)]-STATUS_RANK[statusOf(b.card)]||compareCardOrder(a.card,b.card));
+    rest.splice(at,0,...block);
+    // Insert relative to visible cards while preserving cards hidden by category/tag filters.
+    const global=Object.entries(boardsRef.current).flatMap(([boardId,cards])=>cards.map(card=>({card,boardId}))).filter(i=>statusOf(i.card)===status&&!keys.has(itemKey(i))).sort((a,b)=>compareCardOrder(a.card,b.card));
+    const visibleAfter=rest[at+block.length];
+    const visibleBefore=rest[at-1];
+    const insertAt=visibleAfter?global.findIndex(i=>itemKey(i)===itemKey(visibleAfter)):visibleBefore?global.findIndex(i=>itemKey(i)===itemKey(visibleBefore))+1:global.length;
+    global.splice(Math.max(0,insertAt),0,...block);
+    const original=Object.entries(boardsRef.current).flatMap(([boardId,cards])=>cards.map(card=>({card,boardId}))).filter(i=>statusOf(i.card)===status).sort((a,b)=>compareCardOrder(a.card,b.card));
+    if(original.map(itemKey).join("|")===global.map(itemKey).join("|"))return;
+    const ranks=new Map(global.map((i,n)=>[itemKey(i),n]));
     movingRef.current=true;setMovingCards(true);
-    setBoards(prev=>Object.fromEntries(Object.entries(prev).map(([bid,cards])=>[bid,cards.map(c=>ranks.has(bid+":"+c.id)?{...c,sortOrder:ranks.get(bid+":"+c.id)}:c)])));
-    try {await mutate(async()=>{for(const bid of ["work","personal"]){const items=all.filter(i=>i.boardId===bid).map(i=>({id:i.card.id,sortOrder:ranks.get(itemKey(i))}));if(items.length)await apiFetch("PATCH",bid,{items});}});}
-    catch{showToast("순서를 저장하지 못했습니다. 다시 시도해 주세요.");await loadAll();}
+    const updated=block.map(i=>({...i,card:{...i.card,colId:status,sortOrder:ranks.get(itemKey(i))}}));
+    setBoards(prev=>Object.fromEntries(Object.entries(prev).map(([bid,cards])=>[bid,cards.map(c=>{const key=bid+":"+c.id;return ranks.has(key)?{...c,sortOrder:ranks.get(key),...(keys.has(key)?{colId:status}:{})}:c;})])));
+    try{
+      await mutate(async()=>{
+        for(const i of updated)if(statusOf(i.card)!==statusOf(sources.find(s=>itemKey(s)===itemKey(i))!.card))await apiFetch("PUT",i.boardId,i.card,i.card.id);
+        for(const bid of ["work","personal"]){const items=global.filter(i=>i.boardId===bid).map(i=>({id:i.card.id,sortOrder:ranks.get(itemKey(i))}));if(items.length)await apiFetch("PATCH",bid,{items});}
+      });
+      showToast(`${block.length}개 카드 ${position?"위치 변경":"이동"} 완료`);
+    }catch{showToast(sources.length===1&&statusOf(sources[0].card)===status?"순서를 저장하지 못했습니다. 다시 시도해 주세요.":"일부 변경을 저장하지 못했습니다. 저장된 상태를 다시 불러옵니다.");await loadAll();}
     finally{movingRef.current=false;setMovingCards(false);}
   };
-  const handleMove=async(status:string)=>{
-    const {cardId,boardId,card}=gDrag;
-    gDrag={cardId:null,boardId:null,card:null};
-    if(cardId&&boardId&&card) await changeStage({card,boardId},status);
+  const bulkMove=(status:string)=>{setActiveLane(status);void persistPlacement(resolveItems(selectedItems.map(itemKey)),status);};
+  const bulkPosition=async(position:"top"|"middle"|"bottom")=>{
+    for(const status of ["todo","inprogress","done","hold"]){const sources=resolveItems(selectedItems.filter(i=>statusOf(i.card)===status).map(itemKey));if(sources.length)await persistPlacement(sources,status,undefined,false,position);}
+  };
+  const bulkDelete=async(keys=selectedItems.map(itemKey))=>{
+    if(movingRef.current)return;
+    const sources=resolveItems(keys);if(!sources.length)return;
+    movingRef.current=true;setMovingCards(true);
+    const removed:Item[]=[];let failed=0;
+    try{
+      await mutate(async()=>{for(const i of sources){try{await apiFetch("DELETE",i.boardId,undefined,i.card.id);removed.push(i);setBoards(prev=>({...prev,[i.boardId]:prev[i.boardId].filter(c=>c.id!==i.card.id)}));}catch{failed++;}}});
+      setSelection(new Set());setSelectedKey(null);
+      showToast(`${removed.length}개 삭제됨${failed?` · ${failed}개 실패 (유지됨)`:""}`,removed.length?async()=>{
+        if(movingRef.current)return;movingRef.current=true;setMovingCards(true);setToast(null);let restored=0;
+        try{await mutate(async()=>{for(const i of removed){try{const r=await apiFetch("POST",i.boardId,i.card);const card=r.card||i.card;setBoards(prev=>({...prev,[i.boardId]:[...prev[i.boardId].filter(c=>c.id!==card.id),card]}));restored++;}catch{}}});showToast(`${restored}개 복원됨${restored<removed.length?" · 일부 복원 실패":""}`);}
+        finally{movingRef.current=false;setMovingCards(false);}
+      }:undefined);
+    }finally{movingRef.current=false;setMovingCards(false);}
+  };
+  const placeCard=(target:Item,after:boolean)=>{
+    const drag=gDrag;gDrag={cardId:null,boardId:null,card:null};
+    const keys=drag.keys||(drag.boardId&&drag.cardId?[drag.boardId+":"+drag.cardId]:[]);
+    if(keys.includes(itemKey(target)))return;
+    void persistPlacement(resolveItems(keys),statusOf(target.card),target,after);
+  };
+  const handleMove=(status:string)=>{
+    const drag=gDrag;gDrag={cardId:null,boardId:null,card:null};
+    void persistPlacement(resolveItems(drag.keys||(drag.boardId&&drag.cardId?[drag.boardId+":"+drag.cardId]:[])),status);
   };
 
   const handleTrashDrop=(e:React.DragEvent)=>{
     e.preventDefault();
     setTrashOver(false); setDragging(false);
-    const {cardId,boardId}=gDrag;
+    const {cardId,boardId,keys}=gDrag;
     gDrag={cardId:null,boardId:null,card:null};
-    if(cardId&&boardId) deleteCard(cardId,boardId);
+    if(keys?.length)void bulkDelete(keys);else if(cardId&&boardId) deleteCard(cardId,boardId);
   };
 
   const goKanban=(f:CatFilter)=>{ setView("kanban"); setCatFilter(f); };
@@ -1680,7 +1743,7 @@ export default function App() {
 
   // ── 키보드 단축키 ──
   const kb=useRef<{[k:string]:any}>({});
-  kb.current={showPanel,showHelp,showCleanup,view,orderedItems,selectedKey,toast,activeLane,setActiveLane,changeStage,catFilter,
+  kb.current={selection,selectedItems,setSelection,bulkDelete,bulkMove,showPanel,showHelp,showCleanup,view,orderedItems,selectedKey,toast,activeLane,setActiveLane,changeStage,catFilter,
     openNewCard,openQuick,deleteCard,openCard,setCatFilter,setView,setSelectedKey,setShowHelp,setShowPanel,setShowCleanup};
   useEffect(()=>{
     const h=(e:KeyboardEvent)=>{
@@ -1694,12 +1757,19 @@ export default function App() {
       const t=e.target as HTMLElement;
       if(t instanceof HTMLInputElement||t instanceof HTMLTextAreaElement||t instanceof HTMLSelectElement||t.isContentEditable) return;
       if(k.showPanel||k.showCleanup||(k.view==="xmind"||k.view==="nutrition"||k.view==="mindmap"||k.view==="memo"||k.view==="info"||k.view==="monitor")) return;
+      if(k.showHelp){ if(e.key==="?"){e.preventDefault();k.setShowHelp(false);} return; }
       if((e.ctrlKey||e.metaKey)&&e.key.toLowerCase()==="z"){
         if(k.toast?.undo){e.preventDefault();k.toast.undo();}
         return;
       }
+      if((e.ctrlKey||e.metaKey)&&e.key.toLowerCase()==="a"&&k.view==="kanban"){e.preventDefault();k.setSelection(new Set(k.orderedItems.map(itemKey)));return;}
       if(e.ctrlKey||e.metaKey||e.altKey) return;
-      if(k.showHelp){ if(e.key==="?"){e.preventDefault();k.setShowHelp(false);} return; }
+      if(k.view==="kanban"&&k.selection.size){
+        if(e.key==="Escape"){e.preventDefault();k.setSelection(new Set());k.setSelectedKey(null);return;}
+        if(e.key==="Delete"){e.preventDefault();if(!e.repeat)void k.bulkDelete();return;}
+        if(e.shiftKey&&["ArrowLeft","ArrowRight"].includes(e.key)){e.preventDefault();if(!e.repeat){const lanes=k.catFilter==="blog"?["todo","inprogress"]:["todo","inprogress","done"];const i=lanes.indexOf(k.activeLane);k.bulkMove(lanes[Math.max(0,Math.min(lanes.length-1,(i<0?0:i)+(e.key==="ArrowRight"?1:-1)))]);}return;}
+        if(e.shiftKey&&e.key.toLowerCase()==="h"){e.preventDefault();if(!e.repeat)k.bulkMove(k.activeLane==="hold"?"todo":"hold");return;}
+      }
       const list:Item[]=k.orderedItems;
       const idx=list.findIndex(i=>itemKey(i)===k.selectedKey);
       switch(e.key){
@@ -1905,7 +1975,7 @@ export default function App() {
               /> : view==="nutrition" ? <NutritionDashboard/> : loading
               ? <div style={{textAlign:"center",color:"var(--text-light)",paddingTop:60,fontSize:13}}>불러오는 중…</div>
               : view==="kanban"
-              ? <KanbanView wanna={catFilter==="wannaget"} blog={catFilter==="blog"} items={items} selectedKey={selectedKey} onSelect={setSelectedKey}
+              ? <KanbanView selection={new Set(selectedItems.map(itemKey))} onSelection={keys=>{if(!movingRef.current)setSelection(new Set(keys));}} onToggle={toggleSelection} onStartDrag={startCardDrag} onBulkMove={bulkMove} onBulkPosition={bulkPosition} onBulkDelete={()=>void bulkDelete()} wanna={catFilter==="wannaget"} blog={catFilter==="blog"} items={items} selectedKey={selectedKey} onSelect={setSelectedKey}
                   onOpen={it=>openCard(it.card,it.boardId)}
                   onProgressChange={handleProgressChange}
                   onMove={handleMove} onPlace={placeCard} moving={movingCards} activeLane={activeLane} onLane={setActiveLane} onAdd={s=>openQuick(s)} isMobile={isMobile}
@@ -1972,6 +2042,7 @@ export default function App() {
     </>
   );
 }
+
 
 
 
