@@ -13,10 +13,9 @@ import { useState, useEffect, useRef, useCallback } from "react";
 
 // ─── Design tokens ────────────────────────────────────────────────────────────
 const STYLE = `
-  @import url('https://fonts.googleapis.com/css2?family=Nanum+Barun+Gothic:wght@400;700&family=Inter:wght@300;400;500;600;700&display=swap');
 
   :root {
-    --font: 'Inter', 'Nanum Barun Gothic', 'Apple SD Gothic Neo', sans-serif;
+    --font: -apple-system, BlinkMacSystemFont, "Segoe UI", "Apple SD Gothic Neo", "Malgun Gothic", "Noto Sans KR", sans-serif;
     /* Neutral scale */
     --n0:  #ffffff;
     --n50: #fafafa;
@@ -62,6 +61,15 @@ const STYLE = `
     background:var(--bg); color:var(--text); -webkit-font-smoothing:antialiased; }
   input,textarea,button,select { font-family:var(--font); }
   button { cursor:pointer; border:none; background:none; }
+  .bulk-toolbar { position:sticky;top:0;z-index:10;display:flex;align-items:center;flex-wrap:wrap;gap:6px;padding:10px 12px;margin-bottom:10px;border:1px solid #e4e4e7;border-radius:10px;background:#fafafa;font:500 12px/1.5 var(--font); }
+  .bulk-toolbar.has-selection { background:#f4f5f7;border-color:#cbd0d8; }
+  .bulk-toolbar button,.bulk-toolbar select { font:inherit;line-height:1.4;min-height:32px;padding:6px 10px;border-radius:7px;letter-spacing:0; }
+  .bulk-toolbar select { appearance:auto;background:#fff;color:#3f3f46; }
+  .bulk-toolbar button:disabled { opacity:.45;cursor:default; }
+  [data-card-select] { display:flex;align-items:center;justify-content:center; }
+  [data-category-drop].category-drop-over { outline:2px solid #64748b;outline-offset:2px;background:#eef2f6!important;color:#18181b!important; }
+  .sidebar-toggle { display:flex;align-items:center;justify-content:center;width:30px;height:30px;border-radius:8px;flex-shrink:0; }
+
   ::-webkit-scrollbar { width:3px; height:3px; }
   ::-webkit-scrollbar-thumb { background:var(--border); border-radius:4px; }
 
@@ -898,7 +906,7 @@ function CardTile({it,selected,onSelect,onOpen,onProgressChange,onDelete,onPlace
       onClick={e=>{ if(swiped.current||moving) return; if(e.ctrlKey||e.metaKey||bulkMode){onToggle(k);return;} onSelect(k);onOpen(it);}}
       style={{position:"relative",overflow:"hidden",opacity:done?.62:1,touchAction:"pan-y",
         transform:dx?`translateX(${dx}px)`:undefined,transition:sw.current?"none":"transform .18s"}}>
-      <button type="button" data-card-select="1" aria-label={`${card.title} 선택`} aria-pressed={bulkSelected} draggable={false} onPointerDown={e=>e.stopPropagation()} onClick={e=>{e.stopPropagation();onToggle(k);}} style={{position:"absolute",right:6,top:8,zIndex:2,width:20,height:20,borderRadius:5,border:"1px solid #a1a1aa",background:bulkSelected?"#4f46e5":"#fff",color:"#fff",fontSize:13}}>{bulkSelected?"✓":""}</button>
+      <button type="button" data-card-select="1" aria-label={`${card.title} 선택`} aria-pressed={bulkSelected} draggable={false} onPointerDown={e=>e.stopPropagation()} onClick={e=>{e.stopPropagation();onToggle(k);}} style={{position:"absolute",right:6,top:8,zIndex:2,width:20,height:20,borderRadius:5,border:"1px solid #a1a1aa",background:bulkSelected?"#18181b":"#fff",color:"#fff",fontSize:13}}>{bulkSelected&&<svg width="13" height="13" viewBox="0 0 16 16" aria-hidden="true"><path d="m3 8 3.2 3.2L13 4" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"/></svg>}</button>
       <ProgTopBar prog={prog} onChange={v=>onProgressChange(card.id,boardId,v)}/>
       <div style={{marginTop:3,paddingRight:24}}><CardHead card={card} boardId={boardId}/></div>
       <div style={{marginTop:4,fontSize:13,color:"#111",lineHeight:1.4,wordBreak:"break-word",fontWeight:500,
@@ -1069,7 +1077,7 @@ function KanbanView({items,selectedKey,onSelect,onOpen,onProgressChange,onMove,o
   };
   const parking=()=>renderLane({id:"hold",cls:"hold",ko:"ON HOLD",sub:"보류"},true);
   return <SelectionCanvas disabled={moving||isMobile} selection={selection} onSelection={onSelection}>
-    <div data-bulk-toolbar="1" role="toolbar" aria-label="카드 선택 및 이동" style={{position:"sticky",top:0,zIndex:10,display:"flex",flexWrap:"wrap",alignItems:"center",gap:6,padding:"9px 10px",marginBottom:10,border:"1px solid #e4e4e7",borderRadius:10,background:selection.size?"#eef2ff":"#fafafa",fontSize:12}}>
+    <div data-bulk-toolbar="1" className={`bulk-toolbar${selection.size?" has-selection":""}`} role="toolbar" aria-label="카드 선택 및 이동">
       <strong aria-live="polite">{selection.size?`${selection.size}개 선택`:"카드 선택"}</strong>
       <button disabled={moving||!items.length} className="btn-light" onClick={()=>onSelection(items.map(itemKey))}>전체 선택</button>
       {selection.size>0?<>
@@ -1348,6 +1356,11 @@ const SIDEBAR_W = 214;
 
 export default function App() {
   const isMobile = useIsMobile();
+  const [sidebarCollapsed,setSidebarCollapsed]=useState(()=>{try{return localStorage.getItem("kanban.sidebar.collapsed")==="true";}catch{return false;}});
+  const sidebarWidth=isMobile||sidebarCollapsed?0:SIDEBAR_W;
+  const sidebarWidthRef=useRef(sidebarWidth);sidebarWidthRef.current=sidebarWidth;
+  const [categoryOver,setCategoryOver]=useState<string|null>(null);
+  const toggleSidebar=()=>setSidebarCollapsed(old=>{const next=!old;try{localStorage.setItem("kanban.sidebar.collapsed",String(next));}catch{}return next;});
   const [boards,setBoards] = useState<Record<string,Card[]>>({work:[],personal:[]});
   const [loading,setLoading] = useState(true);
   const [sync,setSync] = useState<{state:"ok"|"syncing"|"error";at:string}>({state:"syncing",at:""});
@@ -1356,7 +1369,8 @@ export default function App() {
   const [showPanel,setShowPanel] = useState(false);
   const [activeTagFilter,setActiveTagFilter] = useState<string|null>(null);
   const [view,setView] = useState<ViewId>(new URLSearchParams(window.location.search).get("view")==="workflow"?"workflow":new URLSearchParams(window.location.search).get("view")==="xmind"?"xmind":new URLSearchParams(window.location.search).get("view")==="info"?"info":new URLSearchParams(window.location.search).get("view")==="memo"?"memo":new URLSearchParams(window.location.search).get("view")==="planning"?"planning":new URLSearchParams(window.location.search).get("view")==="mindmap"?"xmind":new URLSearchParams(window.location.search).get("view")==="nutrition"?"nutrition":new URLSearchParams(window.location.search).get("view")==="monitor"?"monitor":"kanban");
-  const [catFilter,setCatFilter] = useState<CatFilter>(()=>new URLSearchParams(location.search).get("board")==="wannaget"?"wannaget":new URLSearchParams(location.search).get("board")==="carrot"?"carrot":new URLSearchParams(location.search).get("board")==="0bokpapa"?"blog":"all");
+  const [catFilter,setCatFilter] = useState<CatFilter>(()=>new URLSearchParams(location.search).get("board")==="wannaget"?"wannaget":new URLSearchParams(location.search).get("board")==="carrot"?"carrot":new URLSearchParams(location.search).get("board")==="0bokpapa"?"blog":(()=>{try{const previous=localStorage.getItem("kanban.active.category");return localStorage.getItem("kanban.sidebar.collapsed")==="true"&&CAT_FILTERS.some(f=>f.id===previous)?previous as CatFilter:"all";}catch{return "all";}})());
+  useEffect(()=>{try{localStorage.setItem("kanban.active.category",catFilter);}catch{}},[catFilter]);
   const [selection,setSelection]=useState<Set<string>>(new Set());
   useEffect(()=>{setSelection(new Set());},[catFilter,view,activeTagFilter]);
   const [selectedKey,setSelectedKey] = useState<string|null>(null);
@@ -1422,10 +1436,10 @@ export default function App() {
     let shown=false;
     const clear=()=>{ if(timer){clearTimeout(timer);timer=null;} };
     const start=()=>{ if(gDrag.cardId) setDragging(true); };
-    const end=()=>{ clear(); shown=false; setDragging(false); setTrashOver(false); };
+    const end=()=>{ clear(); shown=false; setDragging(false); setTrashOver(false); setCategoryOver(null); };
     const over=(e:DragEvent)=>{
       if(!gDrag.cardId) return;
-      const left=window.innerWidth<900?0:SIDEBAR_W;
+      const left=sidebarWidthRef.current;
       const h=window.innerHeight;
       if(shown){
         // 이미 나타난 뒤에는 하단 1/3 안에 있는 동안 유지
@@ -1585,6 +1599,7 @@ export default function App() {
   };
 
   const handleProgressChange=useCallback((cardId:string,boardId:string,v:number)=>{
+    if(movingRef.current)return;
     setBoards(prev=>({...prev,[boardId]:prev[boardId].map(c=>c.id===cardId?{...c,progress:v}:c)}));
     const k=`${boardId}:${cardId}`;
     clearTimeout(progTimers.current[k]);
@@ -1676,6 +1691,31 @@ export default function App() {
   const handleMove=(status:string)=>{
     const drag=gDrag;gDrag={cardId:null,boardId:null,card:null};
     void persistPlacement(resolveItems(drag.keys||(drag.boardId&&drag.cardId?[drag.boardId+":"+drag.cardId]:[])),status);
+  };
+
+  // A card keeps its storage identity; category is an editable field, like the card editor.
+  const changeCategories=async(entries:{key:string;category:Card["category"]}[],undoable=true)=>{
+    if(movingRef.current)return;
+    const sources=resolveItems(entries.map(e=>e.key)).filter(i=>entries.find(e=>e.key===itemKey(i))?.category!==catOf(i.card,i.boardId));
+    if(!sources.length)return;
+    movingRef.current=true;setMovingCards(true);setSelection(new Set());setSelectedKey(null);
+    const succeeded:{key:string;category:Card["category"]}[]=[];let failed=0;
+    const targets=new Map(entries.map(e=>[e.key,e.category]));
+    setBoards(prev=>Object.fromEntries(Object.entries(prev).map(([bid,cards])=>[bid,cards.map(c=>targets.has(bid+":"+c.id)?{...c,category:targets.get(bid+":"+c.id)}:c)])));
+    try{
+      await mutate(async()=>{for(const i of sources){const key=itemKey(i);clearTimeout(progTimers.current[key]);const current=boardsRef.current[i.boardId]?.find(c=>c.id===i.card.id)||i.card;
+        try{const result=await apiFetch("PUT",i.boardId,{...current,category:targets.get(key)},current.id);succeeded.push({key,category:catOf(i.card,i.boardId) as Card["category"]});setBoards(prev=>({...prev,[i.boardId]:prev[i.boardId].map(c=>c.id===current.id?{...c,category:targets.get(key),calEventId:result.card?.calEventId??c.calEventId}:c)}));}
+        catch{failed++;setBoards(prev=>({...prev,[i.boardId]:prev[i.boardId].map(c=>c.id===i.card.id?{...c,category:i.card.category}:c)}));}
+      }});
+      showToast(`${succeeded.length}개 카드 카테고리 이동${failed?` · ${failed}개 확인 실패`:" 완료"}`,undoable&&succeeded.length?()=>void changeCategories(succeeded,false):undefined);
+      if(failed)await loadAll();
+    }finally{movingRef.current=false;setMovingCards(false);}
+  };
+  const categoryDropProps=(category:CatFilter)=>category==="all"?{}:{
+    "data-category-drop":category,
+    onDragOver:(e:React.DragEvent)=>{if(!gDrag.card||movingRef.current)return;e.preventDefault();e.stopPropagation();e.dataTransfer.dropEffect="move";setCategoryOver(category);},
+    onDragLeave:(e:React.DragEvent)=>{if(!e.currentTarget.contains(e.relatedTarget as Node))setCategoryOver(null);},
+    onDrop:(e:React.DragEvent)=>{if(!gDrag.card)return;e.preventDefault();e.stopPropagation();const drag=gDrag;gDrag={cardId:null,boardId:null,card:null};setCategoryOver(null);setDragging(false);setTrashOver(false);const keys=drag.keys||(drag.boardId&&drag.cardId?[drag.boardId+":"+drag.cardId]:[]);void changeCategories(keys.map(key=>({key,category})));}
   };
 
   const handleTrashDrop=(e:React.DragEvent)=>{
@@ -1836,6 +1876,7 @@ export default function App() {
         height:48,display:"flex",alignItems:"center",padding:"0 16px",gap:10,
         position:"sticky",top:0,zIndex:100,
       }}>
+        {!isMobile&&<button className="btn-light sidebar-toggle" aria-controls="app-sidebar" aria-expanded={!sidebarCollapsed} aria-label={sidebarCollapsed?"왼쪽 패널 펼치기":"왼쪽 패널 접기"} title={sidebarCollapsed?"왼쪽 패널 펼치기":"달력과 왼쪽 패널 접기"} onClick={toggleSidebar}><svg width="17" height="17" viewBox="0 0 20 20" fill="none" stroke="currentColor" strokeWidth="1.4" aria-hidden="true"><rect x="2" y="3" width="16" height="14" rx="2"/><path d="M7 3v14"/>{sidebarCollapsed?<path d="m10 7 3 3-3 3"/>:<path d="m13 7-3 3 3 3"/>}</svg></button>}
         <div style={{display:"flex",alignItems:"center",gap:8,flexShrink:0}}>
           <div className="logo-chrome" style={{width:24,height:24,borderRadius:7,
             display:"flex",alignItems:"center",justifyContent:"center",flexShrink:0}}>
@@ -1871,8 +1912,8 @@ export default function App() {
       {/* ── Main layout ── */}
       <div style={{display:"flex",height:"calc(100vh - 48px)",overflow:"hidden"}}>
 
-        {!isMobile&&(
-          <div className="metal-side" style={{width:SIDEBAR_W,flexShrink:0,padding:"16px 12px",overflowY:"auto"}}>
+        {!isMobile&&!sidebarCollapsed&&(
+          <div id="app-sidebar" aria-label="달력과 전체 메뉴" className="metal-side" style={{width:SIDEBAR_W,flexShrink:0,padding:"16px 12px",overflowY:"auto"}}>
             <MiniCalendar cards={allCards} onDayClick={d=>openNew("todo",personalCategory(catFilter==="all"?undefined:catFilter)?"personal":"work",{dueDate:d,category:catFilter==="obok"||catFilter==="blog"||catFilter==="carrot"||catFilter==="wannaget"||catFilter==="personal"?catFilter:"company",priority:"normal"})}/>
             <div style={{height:1,background:"#c4c7ce",margin:"16px 0"}}/>
             <div style={{fontSize:10,fontWeight:700,color:"#8a8d96",letterSpacing:"0.1em",textTransform:"uppercase",margin:"0 4px 8px"}}>보드</div>
@@ -1886,7 +1927,7 @@ export default function App() {
             {kanbanOpen&&<div id="kanban-category-nav" role="group" aria-label="칸반보드 분류">{CAT_FILTERS.map(f=>{
               const active=view==="kanban"&&catFilter===f.id;
               return (
-                <button key={f.id} style={{...navItem(active,true),...((f.id==="obok"||f.id==="blog"||f.id==="wannaget"||f.id==="carrot")?{paddingLeft:50}:{})}} onClick={()=>goKanban(f.id)}>
+                <button key={f.id} {...categoryDropProps(f.id)} className={categoryOver===f.id?"category-drop-over":""} title={f.id==="all"?undefined:`카드를 놓으면 ${f.ko}(으)로 이동`} style={{...navItem(active,true),...((f.id==="obok"||f.id==="blog"||f.id==="wannaget"||f.id==="carrot")?{paddingLeft:50}:{})}} onClick={()=>goKanban(f.id)}>
                   {f.ko}
                   <span style={{marginLeft:"auto",fontSize:10,opacity:.7}}>{countOf(f.id)}</span>
                 </button>
@@ -1936,15 +1977,15 @@ export default function App() {
             {view==="kanban"&&(
               <>
                 <div style={{display:"flex",gap:6,flexWrap:"wrap",alignItems:"center"}}>
-                  {CAT_FILTERS.map(f=>(
-                    <button key={f.id} className={chipCls(catFilter===f.id)} style={chipBase}
+                  {CAT_FILTERS.filter(f=>isMobile||!sidebarCollapsed||f.id===catFilter).map(f=>(
+                    <button key={f.id} {...categoryDropProps(f.id)} className={`${chipCls(catFilter===f.id)}${categoryOver===f.id?" category-drop-over":""}`}  style={chipBase}
                       onClick={()=>setCatFilter(f.id)}>{f.ko}</button>
                   ))}
                   {isMobile&&<button onClick={()=>setShowCleanup(true)} style={{marginLeft:"auto",fontSize:10.5,color:"#8a8d96",textDecoration:"underline"}}>개인 정리</button>}
                 </div>
                 {allTags.length>0&&(
                   <div style={{display:"flex",gap:5,overflowX:"auto",scrollbarWidth:"none"}}>
-                    {allTags.map(t=>(
+                    {allTags.filter(t=>!sidebarCollapsed||isMobile||items.some(i=>(i.card.tags||[]).includes(t))).map(t=>(
                       <button key={t} className={chipCls(activeTagFilter===t)}
                         style={{...chipBase,padding:"2px 10px",fontSize:10.5}}
                         onClick={()=>setActiveTagFilter(activeTagFilter===t?null:t)}>#{t}</button>
@@ -1996,7 +2037,7 @@ export default function App() {
 
       {/* 하단 단축키 힌트 (데스크톱) */}
       {!isMobile&&!showPanel&&!dragging&&view==="kanban"&&(
-        <div style={{position:"fixed",left:SIDEBAR_W,right:0,bottom:0,zIndex:90,padding:"7px 18px",
+        <div style={{position:"fixed",left:sidebarWidth,right:0,bottom:0,zIndex:90,padding:"7px 18px",
           background:"rgba(255,255,255,.92)",backdropFilter:"blur(8px)",borderTop:"1px solid #e1e3e8",
           fontSize:10.5,color:"#71717a",display:"flex",gap:14,flexWrap:"wrap",alignItems:"center"}}>
           <span><span className="kbd">+</span> 추가</span>
@@ -2012,7 +2053,7 @@ export default function App() {
       {/* 드래그 삭제 영역 — 화면 아래 1/3, 붉은 음영 */}
       {dragging&&trashOver&&(
         <div className="delete-zone"
-          style={{["--dz-left" as any]:isMobile?"0px":`${SIDEBAR_W}px`}}
+          style={{["--dz-left" as any]:`${sidebarWidth}px`}}
           onDragOver={e=>{e.preventDefault();e.dataTransfer.dropEffect="move";}}
           onDrop={handleTrashDrop}>
           <svg width="38" height="38" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
@@ -2043,6 +2084,7 @@ export default function App() {
     </>
   );
 }
+
 
 
 
