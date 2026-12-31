@@ -61,6 +61,12 @@ export default function XmindView(){
     try{if(!frame.current?.requestFullscreen){setNotice("이 브라우저에서는 ‘새 창 보기’를 이용해 주세요.");return;}await frame.current.requestFullscreen();}
     catch{setNotice("전체 화면을 열지 못했습니다. ‘새 창 보기’를 이용해 주세요.");}
   };
+  const legacyBackup=async()=>{
+    let cloud:any=null;let message="";
+    try{const r=await fetch('/api/mindmaps');if(!r.ok)throw Error();cloud=await r.json();}catch{message="클라우드 기존 맵을 읽지 못해 기기 복구본만 백업했습니다.";}
+    const data={version:1,exportedAt:new Date().toISOString(),cloud,localRaw:localStorage.getItem('kanban.mindmaps.v1')};
+    const url=URL.createObjectURL(new Blob([JSON.stringify(data,null,2)],{type:'application/json'}));const a=document.createElement('a');a.href=url;a.download='legacy-mindmaps-backup.json';a.click();setTimeout(()=>URL.revokeObjectURL(url),1000);if(message)setNotice(message);
+  };
   const backup=()=>{
     const url=URL.createObjectURL(new Blob([JSON.stringify({version:1,maps},null,2)],{type:"application/json"}));
     const a=document.createElement("a");a.href=url;a.download="xmind-links.json";a.click();setTimeout(()=>URL.revokeObjectURL(url),1000);
@@ -76,6 +82,9 @@ export default function XmindView(){
   };
   const tabs=[...maps].sort((a,b)=>Number(b.favorite)-Number(a.favorite)).filter(m=>m.name.toLowerCase().includes(query.toLowerCase()));
   return <section aria-label="Xmind 공유 마인드맵" style={{width:"100%",minWidth:0}}>
+    <h2 style={{fontSize:20,margin:'0 0 6px'}}>마인드맵</h2>
+    <p style={{fontSize:12,color:'#71717a',lineHeight:1.7,margin:'0 0 14px'}}>Xmind를 탭으로 모아 보는 임베드 공간입니다. 편집은 원본에서 진행하세요.</p>
+    <details style={{fontSize:11,color:'#71717a',marginBottom:12}}><summary>이전 자체 마인드맵 데이터 보관</summary><p>기존 자체 맵은 삭제하지 않았습니다. 필요할 때 원본 JSON을 백업할 수 있습니다.</p><button className="btn-light" style={button} onClick={()=>void legacyBackup()}>기존 자체 맵 백업</button></details>
     <div style={{display:"flex",gap:8,flexWrap:"wrap",alignItems:"center",marginBottom:10}}>
       <input aria-label="Xmind 탭 검색" placeholder="맵 검색" value={query} onChange={e=>setQuery(e.target.value)} style={{...field,width:150,flex:"1 1 120px",maxWidth:240}}/>
       <button className="btn-dark" style={button} onClick={add}>+ 맵 추가</button>
@@ -115,3 +124,4 @@ export default function XmindView(){
     </div>}
   </section>;
 }
+

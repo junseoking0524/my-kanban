@@ -5,7 +5,7 @@ import ImportantInfo from "./ImportantInfo";
 import { TEMPLATE as BLOG_TEMPLATE } from "../lib/content-planning.js";
 import MemoView from "./MemoView";
 import ContentPlanning from "./ContentPlanning";
-import MindmapView from "./MindmapView";
+import WorkflowView from "./WorkflowView";
 import XmindView from "./XmindView";
 import NutritionDashboard from "./NutritionDashboard";
 import MonitorView from "./MonitorView";
@@ -1340,7 +1340,7 @@ function PlanningView({onAddTasks,isMobile}:{
 // App
 // ─────────────────────────────────────────────────────────────────────────────
 type CatFilter = "all"|"company"|"biz"|"personal"|"obok"|"blog"|"wannaget"|"carrot";
-type ViewId = "xmind"|"info"|"memo"|"mindmap"|"kanban"|"mandala"|"planning"|"nutrition"|"monitor";
+type ViewId = "workflow"|"xmind"|"info"|"memo"|"kanban"|"mandala"|"planning"|"nutrition"|"monitor";
 const CAT_FILTERS:{id:CatFilter;ko:string}[] = [
   {id:"all",ko:"전체"},{id:"company",ko:"회사"},{id:"biz",ko:"biz"},{id:"personal",ko:"개인"},{id:"obok",ko:"오복이"},{id:"blog",ko:"0bokpapa"},{id:"wannaget",ko:"￦anna get"},{id:"carrot",ko:"당근"},
 ];
@@ -1355,7 +1355,7 @@ export default function App() {
   const [editBoardId,setEditBoardId] = useState("work");
   const [showPanel,setShowPanel] = useState(false);
   const [activeTagFilter,setActiveTagFilter] = useState<string|null>(null);
-  const [view,setView] = useState<ViewId>(new URLSearchParams(window.location.search).get("view")==="xmind"?"xmind":new URLSearchParams(window.location.search).get("view")==="info"?"info":new URLSearchParams(window.location.search).get("view")==="memo"?"memo":new URLSearchParams(window.location.search).get("view")==="planning"?"planning":new URLSearchParams(window.location.search).get("view")==="mindmap"?"mindmap":new URLSearchParams(window.location.search).get("view")==="nutrition"?"nutrition":new URLSearchParams(window.location.search).get("view")==="monitor"?"monitor":"kanban");
+  const [view,setView] = useState<ViewId>(new URLSearchParams(window.location.search).get("view")==="workflow"?"workflow":new URLSearchParams(window.location.search).get("view")==="xmind"?"xmind":new URLSearchParams(window.location.search).get("view")==="info"?"info":new URLSearchParams(window.location.search).get("view")==="memo"?"memo":new URLSearchParams(window.location.search).get("view")==="planning"?"planning":new URLSearchParams(window.location.search).get("view")==="mindmap"?"xmind":new URLSearchParams(window.location.search).get("view")==="nutrition"?"nutrition":new URLSearchParams(window.location.search).get("view")==="monitor"?"monitor":"kanban");
   const [catFilter,setCatFilter] = useState<CatFilter>(()=>new URLSearchParams(location.search).get("board")==="wannaget"?"wannaget":new URLSearchParams(location.search).get("board")==="carrot"?"carrot":new URLSearchParams(location.search).get("board")==="0bokpapa"?"blog":"all");
   const [selection,setSelection]=useState<Set<string>>(new Set());
   useEffect(()=>{setSelection(new Set());},[catFilter,view,activeTagFilter]);
@@ -1713,7 +1713,7 @@ export default function App() {
   };
 
   // 모바일: 좌우로 밀어서 칸반 ↔ 만다라트 ↔ 플래닝 ↔ 식단·운동 전환
-  const VIEW_ORDER:ViewId[]=["kanban","mindmap","xmind","nutrition","memo","info","mandala","monitor"];
+  const VIEW_ORDER:ViewId[]=["kanban","xmind","workflow","nutrition","memo","info","mandala","monitor"];
   const swipeStart=useRef<{x:number;y:number;ok:boolean}|null>(null);
   const viewSwipe={
     onTouchStart:(e:React.TouchEvent)=>{
@@ -1756,7 +1756,7 @@ export default function App() {
       }
       const t=e.target as HTMLElement;
       if(t instanceof HTMLInputElement||t instanceof HTMLTextAreaElement||t instanceof HTMLSelectElement||t.isContentEditable) return;
-      if(k.showPanel||k.showCleanup||(k.view==="xmind"||k.view==="nutrition"||k.view==="mindmap"||k.view==="memo"||k.view==="info"||k.view==="monitor")) return;
+      if(k.showPanel||k.showCleanup||(k.view==="xmind"||k.view==="nutrition"||k.view==="workflow"||k.view==="memo"||k.view==="info"||k.view==="monitor")) return;
       if(k.showHelp){ if(e.key==="?"){e.preventDefault();k.setShowHelp(false);} return; }
       if((e.ctrlKey||e.metaKey)&&e.key.toLowerCase()==="z"){
         if(k.toast?.undo){e.preventDefault();k.toast.undo();}
@@ -1851,7 +1851,7 @@ export default function App() {
             </span>
           : <div style={{flex:1}}/>}
 
-        {view==="xmind" ? <span style={{fontSize:10.5,color:"#8a8d96"}}>Xmind 공유 보기</span> : view==="info" ? <span style={{fontSize:10.5,color:"#8a8d96"}}>읽기 전용</span> : view==="memo" ? <span style={{fontSize:10.5,color:"#8a8d96"}}>기기 내 보관</span> : <span title="구글 드라이브(Sheets)에 자동 저장·동기화" style={{fontSize:10.5,flexShrink:0,
+        {view==="workflow" ? <span style={{fontSize:10.5,color:"#8a8d96"}}>프로젝트 흐름 관리</span> : view==="xmind" ? <span style={{fontSize:10.5,color:"#8a8d96"}}>마인드맵 · Xmind Embed</span> : view==="info" ? <span style={{fontSize:10.5,color:"#8a8d96"}}>읽기 전용</span> : view==="memo" ? <span style={{fontSize:10.5,color:"#8a8d96"}}>기기 내 보관</span> : <span title="구글 드라이브(Sheets)에 자동 저장·동기화" style={{fontSize:10.5,flexShrink:0,
           color:sync.state==="error"?"#18181b":"#8a8d96",fontWeight:sync.state==="error"?700:400,
           display:"flex",alignItems:"center",gap:5,cursor:sync.state==="error"?"pointer":"default"}}
           onClick={()=>{if(sync.state==="error")loadAll();}}>
@@ -1863,7 +1863,7 @@ export default function App() {
 
         <button onClick={()=>setShowHelp(true)} title="키보드 단축키 (?)" className="btn-light"
           style={{width:28,height:28,borderRadius:8,fontSize:13,fontWeight:700,flexShrink:0}}>?</button>
-        {view!=="info"&&view!=="xmind"&&<button onClick={()=>view==="memo"?document.getElementById("scratchpad-text")?.focus():openQuick()} title={view==="memo"?"메모 쓰기":"새 카드 추가 (+)"} className="btn-dark"
+        {view!=="info"&&view!=="xmind"&&view!=="workflow"&&<button onClick={()=>view==="memo"?document.getElementById("scratchpad-text")?.focus():openQuick()} title={view==="memo"?"메모 쓰기":"새 카드 추가 (+)"} className="btn-dark"
           style={{width:28,height:28,borderRadius:8,fontSize:18,fontWeight:300,lineHeight:1,flexShrink:0,
             display:"flex",alignItems:"center",justifyContent:"center"}}>+</button>}
       </div>
@@ -1892,8 +1892,8 @@ export default function App() {
                 </button>
               );
             })}</div>}
-            <button style={navItem(view==="mindmap")} onClick={()=>setView("mindmap")}><span style={{width:9}}/>마인드맵</button>
-            <button style={navItem(view==="xmind")} onClick={()=>setView("xmind")}><span style={{width:9}}/>Xmind</button>
+            <button style={navItem(view==="xmind")} onClick={()=>setView("xmind")}><span style={{width:9}}/>마인드맵</button>
+            <button style={navItem(view==="workflow")} onClick={()=>setView("workflow")}><span style={{width:9}}/>Work Flow</button>
             <button style={navItem(view==="nutrition")} onClick={()=>setView("nutrition")}><span style={{width:9}}/>식단·운동</button>
             <button style={navItem(view==="memo")} onClick={()=>setView("memo")}><span style={{width:9}}/>메모</button>
             <button style={navItem(view==="info")} onClick={()=>setView("info")}><span style={{width:9}}/>주요 정보</button>
@@ -1927,7 +1927,7 @@ export default function App() {
             padding:isMobile?"10px 8px 8px":"14px 18px 10px",display:"flex",flexDirection:"column",gap:8}}>
             {isMobile&&(
               <div style={{display:"inline-flex",alignSelf:"flex-start",maxWidth:"100%",overflowX:"auto",flexShrink:0,background:"#fff",border:"1px solid #18181b",borderRadius:999,padding:2}}>
-                {([["kanban","칸반보드"],["mindmap","마인드맵"],["xmind","Xmind"],["nutrition","식단·운동"],["memo","메모"],["info","주요 정보"],["mandala","만다라트"],["monitor","서울더원 모니터링"]] as const).map(([id,ko])=>(
+                {([["kanban","칸반보드"],["xmind","마인드맵"],["workflow","Work Flow"],["nutrition","식단·운동"],["memo","메모"],["info","주요 정보"],["mandala","만다라트"],["monitor","서울더원 모니터링"]] as const).map(([id,ko])=>(
                   <button key={id} onClick={()=>{ setView(id); if(id==="kanban") setQuickStatus(null); }} className={view===id?"btn-dark":""}
                     style={{whiteSpace:"nowrap",padding:"4px 12px",borderRadius:999,fontSize:11.5,fontWeight:600,color:view===id?"#fff":"#52525b"}}>{ko}</button>
                 ))}
@@ -1955,24 +1955,25 @@ export default function App() {
             )}
             {view!=="kanban"&&!isMobile&&(
               <div style={{fontSize:13,fontWeight:800,letterSpacing:"0.06em",color:"#18181b"}}>
-                {view==="xmind"?"Xmind":view==="info"?"주요 정보":view==="memo"?"메모":view==="mindmap"?"마인드맵":view==="nutrition"?"식단·운동":view==="mandala"?"만다라트":view==="monitor"?"서울더원 모니터링":"플래닝"}
+                {view==="workflow"?"Work Flow":view==="xmind"?"마인드맵":view==="info"?"주요 정보":view==="memo"?"메모":view==="nutrition"?"식단·운동":view==="mandala"?"만다라트":view==="monitor"?"서울더원 모니터링":"플래닝"}
               </div>
             )}
           </div>
 
           <div style={{flex:1,padding:isMobile?"2px 8px 70px":"4px 18px 56px"}}
-            {...(isMobile&&view!=="xmind"&&view!=="mindmap"&&view!=="memo"&&view!=="info"?viewSwipe:{})}>
+            {...(isMobile&&view!=="xmind"&&view!=="workflow"&&view!=="memo"&&view!=="info"?viewSwipe:{})}>
             {isMobile&&view==="kanban"&&(
               <div style={{fontSize:10.5,color:"#a1a1aa",padding:"0 2px 8px",lineHeight:1.5}}>
                 ← → 화면을 밀면 칸반·만다라트·식단 이동 · 카드를 왼쪽으로 밀면 삭제 · + 로 빠른 추가
               </div>
             )}
             <div hidden={view!=="memo"}><MemoView/></div>
-            {view==="xmind" ? <XmindView/> : view==="info" ? <ImportantInfo/> : view==="memo" ? null : view==="mindmap" ? <MindmapView
+            <div hidden={view!=="workflow"}><WorkflowView
               cards={Object.entries(boards).flatMap(([boardId,cards])=>cards.map(c=>({...c,boardId})))}
-              onOpenCard={c=>{const full=boards[c.boardId]?.find(x=>x.id===c.id);if(full)openCard(full,c.boardId);}}
-              onCreateCard={async(title,note)=>{const category=catFilter==="all"?"company":catFilter;const boardId=personalCategory(category)?"personal":"work";const card:Card={id:newCardId(),title,note,colId:"todo",category,priority:"normal"};const result=await apiFetch("POST",boardId,card);const saved=result.card||card;setBoards(p=>({...p,[boardId]:[...p[boardId],saved]}));return {...saved,boardId};}}
-              /> : view==="nutrition" ? <NutritionDashboard/> : loading
+              onOpenTask={c=>{const full=boards[c.boardId]?.find(x=>x.id===c.id);if(full){setView("kanban");setCatFilter("all");setSelectedKey(c.boardId+":"+c.id);openCard(full,c.boardId);}}}
+              onCreateTask={async(title,note,category,sourceKey)=>{if(loading)throw Error("칸반 카드를 불러온 뒤 다시 시도해 주세요.");const boardId=personalCategory(category)?"personal":"work";const id="wf_"+sourceKey;for(const bid of ["work","personal"]){const fresh=await apiFetch("GET",bid);const existing=(Array.isArray(fresh)?fresh:fresh.cards||[]).find((c:Card)=>c.id===id);if(existing){setBoards(p=>({...p,[bid]:p[bid].some(c=>c.id===id)?p[bid].map(c=>c.id===id?existing:c):[...p[bid],existing]}));return {...existing,boardId:bid};}}const card:Card={id,title,note,colId:"todo",category,priority:"important"};const result=await mutate(()=>apiFetch("POST",boardId,card));const saved=result.card||card;setBoards(p=>({...p,[boardId]:[...p[boardId],saved]}));return {...saved,boardId};}}
+            /></div>
+            {view==="workflow" ? null : view==="xmind" ? <XmindView/> : view==="info" ? <ImportantInfo/> : view==="memo" ? null : view==="nutrition" ? <NutritionDashboard/> : loading
               ? <div style={{textAlign:"center",color:"var(--text-light)",paddingTop:60,fontSize:13}}>불러오는 중…</div>
               : view==="kanban"
               ? <KanbanView selection={new Set(selectedItems.map(itemKey))} onSelection={keys=>{if(!movingRef.current)setSelection(new Set(keys));}} onToggle={toggleSelection} onStartDrag={startCardDrag} onBulkMove={bulkMove} onBulkPosition={bulkPosition} onBulkDelete={()=>void bulkDelete()} wanna={catFilter==="wannaget"} blog={catFilter==="blog"} items={items} selectedKey={selectedKey} onSelect={setSelectedKey}
@@ -2042,6 +2043,7 @@ export default function App() {
     </>
   );
 }
+
 
 
 
