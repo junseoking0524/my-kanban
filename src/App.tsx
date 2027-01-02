@@ -13,9 +13,17 @@ import { useState, useEffect, useRef, useCallback } from "react";
 
 // ─── Design tokens ────────────────────────────────────────────────────────────
 const STYLE = `
+  @font-face {
+    font-family: "Nanum Barun Gothic"; font-style: normal; font-weight: 400; font-display: swap;
+    src: url("https://cdn.jsdelivr.net/font-nanum/1.0/nanumbarungothic/v1/NanumBarunGothic-Regular.woff") format("woff");
+  }
+  @font-face {
+    font-family: "Nanum Barun Gothic"; font-style: normal; font-weight: 700; font-display: swap;
+    src: url("https://cdn.jsdelivr.net/font-nanum/1.0/nanumbarungothic/v1/NanumBarunGothic-Bold.woff") format("woff");
+  }
 
   :root {
-    --font: -apple-system, BlinkMacSystemFont, "Segoe UI", "Apple SD Gothic Neo", "Malgun Gothic", "Noto Sans KR", sans-serif;
+    --font: "Nanum Barun Gothic", "나눔바른고딕", -apple-system, BlinkMacSystemFont, "Segoe UI", "Apple SD Gothic Neo", "Malgun Gothic", "Noto Sans KR", sans-serif;
     /* Neutral scale */
     --n0:  #ffffff;
     --n50: #fafafa;
