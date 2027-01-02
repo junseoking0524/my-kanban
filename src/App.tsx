@@ -1902,7 +1902,7 @@ export default function App() {
           {isMobile?"":syncLabel}{sync.state==="error"&&" (다시 시도)"}
         </span>}
 
-        <button onClick={()=>setShowHelp(true)} title="키보드 단축키 (?)" className="btn-light"
+        <button onClick={()=>{if(view==="workflow")document.querySelector<HTMLButtonElement>("[data-workflow-shortcuts]")?.click();else setShowHelp(true);}} title="키보드 단축키 (?)" className="btn-light"
           style={{width:28,height:28,borderRadius:8,fontSize:13,fontWeight:700,flexShrink:0}}>?</button>
         {view!=="info"&&view!=="xmind"&&view!=="workflow"&&<button onClick={()=>view==="memo"?document.getElementById("scratchpad-text")?.focus():openQuick()} title={view==="memo"?"메모 쓰기":"새 카드 추가 (+)"} className="btn-dark"
           style={{width:28,height:28,borderRadius:8,fontSize:18,fontWeight:300,lineHeight:1,flexShrink:0,
@@ -2009,7 +2009,7 @@ export default function App() {
               </div>
             )}
             <div hidden={view!=="memo"}><MemoView/></div>
-            <div hidden={view!=="workflow"}><WorkflowView
+            <div hidden={view!=="workflow"}><WorkflowView inactive={view!=="workflow"||showPanel||showHelp||showCleanup}
               cards={Object.entries(boards).flatMap(([boardId,cards])=>cards.map(c=>({...c,boardId})))}
               onOpenTask={c=>{const full=boards[c.boardId]?.find(x=>x.id===c.id);if(full){setView("kanban");setCatFilter("all");setSelectedKey(c.boardId+":"+c.id);openCard(full,c.boardId);}}}
               onCreateTask={async(title,note,category,sourceKey)=>{if(loading)throw Error("칸반 카드를 불러온 뒤 다시 시도해 주세요.");const boardId=personalCategory(category)?"personal":"work";const id="wf_"+sourceKey;for(const bid of ["work","personal"]){const fresh=await apiFetch("GET",bid);const existing=(Array.isArray(fresh)?fresh:fresh.cards||[]).find((c:Card)=>c.id===id);if(existing){setBoards(p=>({...p,[bid]:p[bid].some(c=>c.id===id)?p[bid].map(c=>c.id===id?existing:c):[...p[bid],existing]}));return {...existing,boardId:bid};}}const card:Card={id,title,note,colId:"todo",category,priority:"important"};const result=await mutate(()=>apiFetch("POST",boardId,card));const saved=result.card||card;setBoards(p=>({...p,[boardId]:[...p[boardId],saved]}));return {...saved,boardId};}}
@@ -2084,6 +2084,7 @@ export default function App() {
     </>
   );
 }
+
 
 
 
